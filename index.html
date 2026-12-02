@@ -3141,9 +3141,19 @@ else bind();
   var okProto = location.protocol==='https:' || location.hostname==='localhost' || location.hostname==='127.0.0.1';
   if(!okProto) return;
   window.addEventListener('load', function(){
+    var had = !!navigator.serviceWorker.controller;
+    navigator.serviceWorker.addEventListener('controllerchange', function(){
+      if(!had){ had = true; return; }
+      try{
+        if(sessionStorage.getItem('gdrSwReloaded')==='1') return;
+        sessionStorage.setItem('gdrSwReloaded','1');
+      }catch(err){}
+      location.reload();
+    });
     navigator.serviceWorker.register('./sw.js', {scope:'./'}).then(function(reg){
       window.__gdrSwReg = reg;
     }).catch(function(e){ window.__gdrSwError = String(e); });
+    setTimeout(function(){ try{ sessionStorage.removeItem('gdrSwReloaded'); }catch(err){} }, 15000);
   });
 })();
 </script>
