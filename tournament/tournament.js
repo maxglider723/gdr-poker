@@ -23,10 +23,10 @@ var PAYOUTS=[
 
 /* Season seeds. 1st has the chip lead. Max finished 2nd. */
 var ROSTER=[
-  {name:'Christian', seed:1, stack:15000, style:'Loose-aggressive', note:'Season champion. Wide opens, barrels, and pressure.'},
+  {name:'Jack', seed:1, stack:15000, style:'Tight-aggressive', note:'Season champion. Selective opens, real raises, respects big bets.'},
   {name:'Max', seed:2, stack:13000, style:'Hero', note:'2nd in the season. Second-largest starting stack.'},
   {name:'Lauren Alamo', seed:3, stack:12000, style:'Loose and sticky', note:'Sees a lot of flops and does not like to let go.'},
-  {name:'Jack', seed:4, stack:11500, style:'Tight-aggressive', note:'Selective opens, real raises, respects big bets.'},
+  {name:'Christian', seed:4, stack:11500, style:'Loose-aggressive', note:'Wide opens, barrels, and pressure.'},
   {name:'Molly', seed:5, stack:11000, style:'Loose-passive', note:'Limps and calls. Shows up with hands at showdown.'},
   {name:'Marshall', seed:6, stack:10500, style:'Tight value', note:'Few bluffs. When he raises, it is usually strong.'},
   {name:'Jimmy', seed:7, stack:10000, style:'Calling station', note:'Calls too often. Do not bluff him off a pair.'},

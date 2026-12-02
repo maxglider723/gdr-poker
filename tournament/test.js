@@ -24,8 +24,13 @@ CASH.forEach(function(n){ check(names.indexOf(n)>=0, 'missing cash player '+n); 
 GENERATED.forEach(function(n){ check(names.indexOf(n)>=0, 'missing generated player '+n); });
 
 var stacks=G.ROSTER.map(function(p){ return p.stack; }).sort(function(a,b){ return b-a; });
-eq(G.ROSTER.filter(function(p){ return p.name==='Max'; })[0].stack, 13000, 'Max stack');
-eq(G.ROSTER.filter(function(p){ return p.name==='Max'; })[0].seed, 2, 'Max seed');
+function seat(name){ return G.ROSTER.filter(function(p){ return p.name===name; })[0]; }
+eq(seat('Jack').seed, 1, 'Jack is the season champion');
+eq(seat('Jack').stack, 15000, 'Jack chip lead');
+eq(seat('Max').seed, 2, 'Max seed');
+eq(seat('Max').stack, 13000, 'Max stack');
+eq(seat('Christian').seed, 4, 'Christian seed');
+eq(seat('Christian').stack, 11500, 'Christian stack');
 eq(stacks[0], 15000, 'chip lead');
 eq(stacks[1], 13000, 'second stack is Max');
 check(stacks.every(function(s){ return s%500===0; }), 'stacks are clean denominations');
