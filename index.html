@@ -103,6 +103,8 @@ header{flex:0 0 auto;display:flex;align-items:center;gap:8px;padding:6px 10px;he
 .start-row input{width:90px;height:40px;border-radius:10px;border:1px solid #33493d;background:#0d1612;color:var(--txt);padding:0 10px;font-size:16px;font-weight:700;text-align:center}
 .big{min-height:52px;padding:0 28px;font-size:17px;border-radius:14px;font-weight:800}
 .hint{font-size:12px;color:var(--mut);max-width:540px;line-height:1.45}
+a.tlink{color:var(--gold);font-weight:800;text-decoration:none}
+a.tlink:hover{text-decoration:underline}
 #lineup{font-size:14px;color:var(--txt);max-width:560px}
 #endScreen .pnl{font-size:36px;font-weight:800;font-variant-numeric:tabular-nums}
 #endScreen .pnl.up{color:var(--up)} #endScreen .pnl.down{color:var(--down)}
@@ -388,6 +390,7 @@ input,textarea,select{font-size:16px}
     <p class="hint">The button is drawn at random. Each seat is labeled with its position (BTN, SB, BB, UTG, and so on). After every hand the table pauses with the board, any showdown or all-in cards, and the result — click <b>Next hand</b> to continue. After hand 24 the session-end screen appears and the hand history is offered as a download, a <b>Copy hand history</b> button, and a text box you can select and paste into chat. To save files onto this PC, open this page in <b>Chrome or Edge</b>, click <b>Save to folder</b> once, and pick <code>Documents\PokerLogs</code>. There is no mid-session coaching.</p>
     <button type="button" class="hbtn" id="btnHow">How export and review work</button>
     <p class="hint hidden" id="how">When the session ends, the player first tries to write the JSON into the folder you chose with <b>Save to folder</b> (the directory handle is remembered in this browser). If no folder is set, it falls back to the file picker, then to a normal download (for example <code>gdr25-hand-history.json</code>, or a timestamped name if you did not set a session number). A copy is also stored in this browser as a backup. If the download is blocked — as it is inside a chat file preview — a banner will tell you to open the file in Chrome or Edge; use <b>Copy hand history</b>, or select the JSON in the text box and paste it into chat. The file has every action, every street, every player’s hole cards, the stacks, and the exact menu you were shown at each of your decision points. The import script turns it into the same session state the blinded review already reads from a <code>gdrNN_fast.json</code> file, then one review pass grades it and appends it once to the quality ledger. The player itself never touches the ledger.</p>
+    <p class="hint"><a class="tlink" href="./tournament/">Tournament trainer</a> — 16 players, two tables, a break, then the final table. This cash rehearsal stays as it is.</p>
   </div>
 
   <div id="playScreen" class="hidden">

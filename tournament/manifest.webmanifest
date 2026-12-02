@@ -1,0 +1,18 @@
+{
+  "name": "GDR Tournament",
+  "short_name": "GDR MTT",
+  "description": "16-player home-tournament practice. Two tables, a break, then the final table.",
+  "id": "./",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0a120e",
+  "theme_color": "#0a120e",
+  "icons": [
+    {"src": "../icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
+    {"src": "../icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"},
+    {"src": "../icons/icon-512-maskable.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"},
+    {"src": "../icons/apple-touch-icon.png", "sizes": "180x180", "type": "image/png"}
+  ]
+}
