@@ -3,7 +3,8 @@
 'use strict';
 if(typeof document==='undefined') return;
 var E=GdrTournamentEngine, G=GdrTournament;
-var KEY='gdrTournament.v1';
+var KEY='gdrTournament.v2';
+var OLD_KEY='gdrTournament.v1';
 var T=null, rng=null;
 
 function $(id){ return document.getElementById(id); }
@@ -75,23 +76,39 @@ function ios(){
   return /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform==='MacIntel' && navigator.maxTouchPoints>1);
 }
 
+function playerOf(roster, name){
+  if(!roster) return null;
+  for(var i=0;i<roster.length;i++) if(roster[i].name===name) return roster[i];
+  return null;
+}
+/* A saved game from before Jack was the season champion, or from before seats
+   lived on the table, must not be resumed. Those saves keep the old stacks. */
+function saveMatchesSeason(state){
+  if(!state||!state.roster||!state.tables||!state.tables[0]||!state.tables[0].players||!state.tables[0].players.length) return false;
+  var jack=playerOf(state.roster,'Jack'), max=playerOf(state.roster,'Max'), christian=playerOf(state.roster,'Christian');
+  if(!jack||jack.seed!==1||jack.startStack!==15000) return false;
+  if(!max||max.seed!==2||max.startStack!==13000) return false;
+  if(!christian||christian.seed!==4||christian.startStack!==11500) return false;
+  return true;
+}
 function save(){
   if(!T||!rng) return;
   try{
     var copy=JSON.parse(JSON.stringify(T, function(k, v){ return k==='_rng'?undefined:v; }));
-    localStorage.setItem(KEY, JSON.stringify({seed:T.seed, calls:rng.getCalls?rng.getCalls():0, state:copy}));
+    localStorage.setItem(KEY, JSON.stringify({rosterVersion:2, seed:T.seed, calls:rng.getCalls?rng.getCalls():0, state:copy}));
   }catch(e){}
 }
 function loadSaved(){
+  try{ localStorage.removeItem(OLD_KEY); }catch(e){}
   try{
     var raw=localStorage.getItem(KEY);
     if(!raw) return null;
     var o=JSON.parse(raw);
-    if(!o||!o.state||!o.state.roster) return null;
+    if(!saveMatchesSeason(o&&o.state)){ clearSave(); return null; }
     return o;
-  }catch(e){ return null; }
+  }catch(e){ clearSave(); return null; }
 }
-function clearSave(){ try{ localStorage.removeItem(KEY); }catch(e){} }
+function clearSave(){ try{ localStorage.removeItem(KEY); localStorage.removeItem(OLD_KEY); }catch(e){} }
 
 function flash(msg){
   var el=$('err');
@@ -270,7 +287,13 @@ function renderTable(){
 function layoutSeats(st, order){
   var wrap=$('tableWrap'); if(!wrap) return;
   var TW=wrap.clientWidth, TH=wrap.clientHeight;
-  if(!TW||!TH) return;
+  if(!TW||!TH){
+    if(!layoutSeats.pending){
+      layoutSeats.pending=true;
+      requestAnimationFrame(function(){ layoutSeats.pending=false; layoutSeats(st, order); });
+    }
+    return;
+  }
   var seats=Array.prototype.slice.call(wrap.querySelectorAll('.seat'));
   var n=order.length;
   if(!n||seats.length!==n) return;
@@ -341,9 +364,10 @@ function layoutSeats(st, order){
   });
 }
 function feltEllipse(wrap){
-  var f=$('felt').getBoundingClientRect();
-  var w=wrap.getBoundingClientRect();
-  return {cx:f.left-w.left+f.width/2, cy:f.top-w.top+f.height/2, rx:f.width/2, ry:f.height/2};
+  var f=$('felt');
+  if(!f) return {cx:0, cy:0, rx:1, ry:1};
+  var fr=f.getBoundingClientRect(), wr=wrap.getBoundingClientRect();
+  return {cx:fr.left-wr.left+fr.width/2, cy:fr.top-wr.top+fr.height/2, rx:Math.max(1, fr.width/2), ry:Math.max(1, fr.height/2)};
 }
 function outsideFelt(x, y, felt){
   var nx=(x-felt.cx)/felt.rx, ny=(y-felt.cy)/felt.ry;
@@ -570,7 +594,17 @@ else bind();
 if('serviceWorker' in navigator){
   var ok=location.protocol==='https:'||location.hostname==='localhost'||location.hostname==='127.0.0.1';
   if(ok) window.addEventListener('load', function(){
+    var had=!!navigator.serviceWorker.controller;
+    navigator.serviceWorker.addEventListener('controllerchange', function(){
+      if(!had){ had=true; return; }
+      try{
+        if(sessionStorage.getItem('gdrSwReloaded')==='1') return;
+        sessionStorage.setItem('gdrSwReloaded','1');
+      }catch(e){}
+      location.reload();
+    });
     navigator.serviceWorker.register('../sw.js').catch(function(){});
+    setTimeout(function(){ try{ sessionStorage.removeItem('gdrSwReloaded'); }catch(e){} }, 15000);
   });
 }
 })();

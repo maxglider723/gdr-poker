@@ -185,6 +185,9 @@ check(root.indexOf('HAND_LIMIT')>=0, 'cash hand limit remains');
 var sw=fs.readFileSync(path.join(__dirname, '..', 'sw.js'), 'utf8');
 check(sw.indexOf("c.put('./index.html'")<0, 'service worker does not store every navigation as index.html');
 check(sw.indexOf('tournament')>=0, 'service worker knows the tournament');
+check(sw.indexOf('gdr-shell-v4')>=0, 'service worker cache version was bumped');
+check(sw.indexOf("cache:'no-cache'")>=0, 'app code is revalidated with the network');
+check(sw.indexOf('isCode')>=0, 'scripts are not stuck on the first cached copy');
 
 if(fail){
   console.error(fail+' check(s) failed');
