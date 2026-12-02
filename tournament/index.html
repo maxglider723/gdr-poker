@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>GDR Tournament</title>
+<link rel="manifest" href="./manifest.webmanifest">
+<meta name="theme-color" content="#0a120e">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="GDR MTT">
+<meta name="format-detection" content="telephone=no">
+<link rel="apple-touch-icon" sizes="180x180" href="../icons/apple-touch-icon.png">
+<link rel="icon" type="image/png" sizes="192x192" href="../icons/icon-192.png">
+<meta name="description" content="16-player tournament practice. Two tables of eight, a break, then the final table.">
+<style>
+:root{--bg:#0a120e;--felt1:#23864a;--felt2:#0f4f2a;--rail:#4a2f17;--gold:#f5c542;--up:#4ade80;--down:#f87171;--txt:#eef3ef;--mut:#9fb3a7;--panel:#111c16;--btn:#1f2d26;--btn2:#2b3d33;--danger:#c62828;--agg:#ff7a00}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--txt);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;-webkit-text-size-adjust:100%;overscroll-behavior:none}
+button,input{font:inherit;color:inherit;touch-action:manipulation}
+button{cursor:pointer}
+a{color:var(--gold);font-weight:800;text-decoration:none}
+#app{height:100vh;height:100dvh;max-width:1100px;margin:0 auto;display:flex;flex-direction:column;min-height:0;
+  padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+.screen{flex:1;min-height:0;overflow:auto;-webkit-overflow-scrolling:touch}
+.hidden{display:none !important}
+h1{font-size:28px;margin:0;letter-spacing:.2px}
+h1 span{color:var(--gold)}
+.mut{color:var(--mut)}
+.center{text-align:center}
+#start{display:flex;flex-direction:column;align-items:center;padding:22px 16px 32px;gap:12px;text-align:center}
+#start p{max-width:640px;margin:0;line-height:1.45}
+.facts{display:grid;grid-template-columns:1fr 1fr;gap:8px 16px;text-align:left;width:100%;max-width:640px;font-size:14px}
+.roster{width:100%;max-width:640px;display:grid;grid-template-columns:1fr 1fr;gap:6px 12px;text-align:left;font-size:13px}
+.roster div{background:var(--panel);border:1px solid #213229;border-radius:10px;padding:6px 8px}
+.roster b{display:block}
+.roster small{color:var(--mut)}
+.row{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;align-items:center}
+.row label{font-size:13px;color:var(--mut)}
+input[type=number],input[type=text]{height:44px;border-radius:10px;border:1px solid #33493d;background:#0d1612;color:var(--txt);padding:0 10px;font-size:16px;font-weight:700}
+input:focus{outline:none;border-color:var(--gold)}
+.hbtn,.abtn{min-height:44px;border-radius:12px;border:1px solid #33493d;background:var(--btn2);font-weight:700;padding:8px 12px}
+.hbtn.primary,.abtn.go{background:#1d5a37;border-color:#2c8a55}
+.abtn{min-height:48px;font-size:15px}
+.abtn.fold{background:#3a2a2a;border-color:#5a3a3a}
+.abtn.call{background:#1d5a37;border-color:#2c8a55}
+.abtn.bet{background:#24384a;border-color:#355a78}
+.abtn.danger{background:var(--danger);border-color:#ff6b6b;color:#fff}
+.abtn.next{width:100%;min-height:56px;font-size:18px;background:#1d5a37;border:2px solid var(--gold)}
+header{display:flex;align-items:center;gap:6px;padding:6px 8px;flex:0 0 auto}
+.brand{font-weight:800;white-space:nowrap}
+.brand span{color:var(--gold)}
+#meta{flex:1;min-width:0;font-size:13px;line-height:1.25}
+#meta b{font-weight:800}
+#meta .sub{color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+header .hbtn{padding:0 10px;white-space:nowrap}
+#play{display:flex;flex-direction:column;min-height:0}
+#tableWrap{position:relative;flex:1 1 auto;min-height:220px;margin:0 6px}
+#felt{position:absolute;left:8%;right:8%;top:8%;bottom:16%;border-radius:50%;
+  background:radial-gradient(ellipse at 50% 42%,var(--felt1),#1a6e3b 46%,var(--felt2));
+  border:8px solid var(--rail);box-shadow:inset 0 0 40px rgba(0,0,0,.45)}
+#feltLogo{position:absolute;left:50%;top:30%;transform:translate(-50%,-50%);color:rgba(255,255,255,.14);font-size:11px;font-weight:800;letter-spacing:1.5px;pointer-events:none}
+#board{position:absolute;left:50%;top:58%;transform:translate(-50%,-50%);display:flex;gap:4px;z-index:2}
+#potBox{position:absolute;left:50%;top:78%;transform:translate(-50%,-50%);z-index:3;background:rgba(0,0,0,.55);border-radius:12px;padding:4px 10px;font-weight:800;font-size:14px;text-align:center;max-width:78%}
+#potBox.result{background:rgba(8,16,11,.92);border:1.5px solid var(--gold);color:#fff3c4;white-space:normal;line-height:1.3;padding:8px 10px}
+#potBox.result.noshow{border-color:#4b5d52;color:var(--txt)}
+.card{width:var(--cw,34px);height:calc(var(--cw,34px)*1.4);border-radius:5px;background:#fff;color:#111;display:flex;flex-direction:column;align-items:center;justify-content:center;font-weight:800;line-height:1;box-shadow:0 2px 4px rgba(0,0,0,.4)}
+.card .r,.card .s{font-size:calc(var(--cw,34px)*.42)}
+.card.red{color:#d11a2a}
+.card.back{background:repeating-linear-gradient(45deg,#8e1b2b 0 4px,#a8263a 4px 8px);border:2px solid #fff}
+.card.back *{display:none}
+.slot{width:34px;height:48px;border-radius:5px;border:1px dashed rgba(255,255,255,.16)}
+.seat{position:absolute;transform:translate(-50%,-50%);width:74px;max-width:20vw;z-index:4;text-align:center}
+.seat .cards{display:none;justify-content:center;gap:2px}
+.seat .cards.shown{display:flex;height:28px;margin-bottom:2px}
+.seat .cards.shown .card{--cw:18px}
+.seat .plate{background:rgba(8,14,11,.94);border:1px solid #35503f;border-radius:9px;padding:3px 4px 4px;overflow:hidden}
+.seat .nm{font-size:11px;line-height:13px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.seat .pos{color:#ffe9a8;font-size:9px;font-weight:800;letter-spacing:.2px}
+.seat .stk{font-size:10px;line-height:12px;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
+.seat .pos.betline{color:#111;background:var(--agg);border-radius:6px;display:inline-block;padding:0 4px}
+.seat.allin .plate{border-color:#ff7b73}
+.seat.winner .plate{border-color:var(--gold);box-shadow:0 0 0 2px var(--gold)}
+.seat.folded{opacity:.4}
+.seat.active .plate{border-color:#4cff8e;box-shadow:0 0 0 2px #36e07a}
+.seat.winner .plate{border-color:var(--gold);box-shadow:0 0 0 2px var(--gold)}
+.d{position:absolute;width:16px;height:16px;border-radius:50%;background:#fff;color:#111;font-size:10px;font-weight:900;display:flex;align-items:center;justify-content:center;top:-6px;right:-2px}
+#heroBar{display:flex;gap:8px;align-items:center;margin:4px 8px 0;padding:6px 8px;background:var(--panel);border:1px solid #35503f;border-radius:12px;flex:0 0 auto}
+#heroBar.active{border-color:#4cff8e;box-shadow:0 0 0 2px #36e07a}
+#heroBar .cards{display:flex;gap:4px}
+#heroBar .card{--cw:42px}
+#heroBar .who{font-weight:800}
+#heroBar .stk{font-variant-numeric:tabular-nums;font-weight:800}
+#heroBar .hand{color:#ffe9a8;font-weight:700;font-size:13px;min-height:1.1em}
+#ticker{margin:4px 8px 0;background:var(--panel);border:1px solid #213229;border-radius:10px;padding:6px 8px;font-size:13px;line-height:1.35;max-height:64px;overflow:auto;flex:0 0 auto}
+#prompt{padding:6px 10px 0;color:#c6d4cb;font-size:14px;min-height:0}
+#controls{padding:6px 8px 8px;display:flex;flex-direction:column;gap:6px;flex:0 0 auto}
+.acts{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.acts.one{grid-template-columns:1fr}
+.acts.three{grid-template-columns:1fr 1fr 1fr}
+.custom{display:flex;gap:6px}
+.custom input{flex:1;min-width:0}
+.custom button{min-height:44px;padding:0 14px;border-radius:10px;border:1px solid #355a78;background:#24384a;font-weight:800}
+.err{color:var(--down);font-size:13px;min-height:0;padding:0 8px}
+#break,#end{padding:18px 16px 28px;display:flex;flex-direction:column;align-items:center;gap:10px}
+.list{width:100%;max-width:640px;display:flex;flex-direction:column;gap:6px}
+.plist{display:flex;justify-content:space-between;gap:8px;background:var(--panel);border:1px solid #213229;border-radius:10px;padding:8px 10px;text-align:left}
+.plist .nm{font-weight:800}
+.plist .right{text-align:right;font-variant-numeric:tabular-nums}
+.plist.me{border-color:var(--gold)}
+.plist.out{opacity:.55}
+.sheet{position:fixed;z-index:40;inset:0;background:var(--bg);display:flex;flex-direction:column;padding:calc(env(safe-area-inset-top) + 10px) 12px calc(env(safe-area-inset-bottom) + 12px);gap:8px}
+.sheet header{padding:0}
+.sheet .body{flex:1;overflow:auto}
+textarea.export{width:100%;flex:1;min-height:140px;border-radius:10px;border:1px solid #33493d;background:#0d1612;color:var(--txt);padding:8px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px}
+#exportSheet textarea.export{min-height:0}
+.ok{color:var(--gold);font-weight:800}
+.warn{color:#ffd27a;font-weight:700}
+@media (max-width:640px){
+  .facts,.roster{grid-template-columns:1fr}
+  .brand{display:none}
+  header .hbtn{min-width:44px;padding:0 8px;font-size:13px}
+  #heroBar .card{--cw:46px}
+  .acts.three{grid-template-columns:1fr 1fr}
+}
+@media (min-width:900px){
+  .seat{width:108px;max-width:140px}
+  .seat .nm{font-size:13px;line-height:16px}
+  .seat .stk,.seat .bet{font-size:12px}
+  #heroBar .card{--cw:56px}
+  #board .card,#board .slot{--cw:48px;width:48px;height:67px}
+}
+</style>
+</head>
+<body>
+<div id="app">
+  <section id="start" class="screen">
+    <h1>GDR <span>Tournament</span></h1>
+    <p class="mut">A 16-player home tournament for practice. Two tables of eight, the other table dealt in the background, a break when eight remain, then the final table. No rebuys. Max starts second in chips.</p>
+    <div class="facts">
+      <div><b>Field</b> 16 players, 2 tables</div>
+      <div><b>Your stack</b> 13,000 · 2nd seed</div>
+      <div><b>Blinds</b> 50/100, up every 8–9 hands</div>
+      <div><b>Paid</b> top 4 · $160 / $80 / $48 / $32</div>
+      <div><b>Chips</b> 25 · 100 · 500 · 1,000 · 5,000</div>
+      <div><b>Pool</b> $20 × 16 = $320, nominal</div>
+    </div>
+    <div id="roster" class="roster"></div>
+    <div class="row">
+      <label for="sess">Session # <input id="sess" type="number" min="1" step="1" inputmode="numeric" placeholder="optional"></label>
+      <button type="button" class="hbtn primary" id="btnStart" style="min-height:48px;padding:0 18px;font-size:17px">Start tournament</button>
+      <button type="button" class="hbtn hidden" id="btnResume">Resume</button>
+    </div>
+    <p class="mut" style="font-size:13px;max-width:640px">Stacks show in chips and big blinds. The header has the level, hands until the blinds go up, and how many players are left. Open Field any time for the other table. When cards are shown, the winner is named with the hand. Export writes the same review JSON as the cash app, plus tournament blinds, places, and payouts.</p>
+    <p><a href="../index.html">Back to cash rehearsal</a></p>
+  </section>
+
+  <section id="play" class="screen hidden">
+    <header>
+      <div class="brand">GDR <span>MTT</span></div>
+      <div id="meta"></div>
+      <button type="button" class="hbtn" id="btnField">Field</button>
+      <button type="button" class="hbtn primary" id="btnExport">Export</button>
+      <button type="button" class="hbtn" id="btnCash" title="Cash rehearsal">Cash</button>
+    </header>
+    <div id="tableWrap">
+      <div id="felt"></div>
+      <div id="feltLogo">FINAL TABLE</div>
+      <div id="board"></div>
+      <div id="potBox">Pot 0</div>
+      <div id="seats"></div>
+    </div>
+    <div id="heroBar"></div>
+    <div id="ticker"></div>
+    <div id="prompt"></div>
+    <div class="err" id="err"></div>
+    <div id="controls"></div>
+  </section>
+
+  <section id="breakScreen" class="screen hidden"></section>
+  <section id="endScreen" class="screen hidden"></section>
+  <section id="fieldSheet" class="sheet hidden" aria-label="Field standings"></section>
+  <section id="exportSheet" class="sheet hidden" aria-label="Hand history export"></section>
+</div>
+<script src="./engine.js"></script>
+<script src="./ai.js"></script>
+<script src="./tournament.js"></script>
+<script src="./ui.js"></script>
+</body>
+</html>
