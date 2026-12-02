@@ -12,21 +12,64 @@ function esc(s){
 }
 function show(id, on){ var el=$(id); if(el) el.classList.toggle('hidden', !on); }
 function chip(n){ return E.chipText(n); }
-function compact(n){
-  n=Math.round(n);
-  if(Math.abs(n)>=1000){
-    var k=Math.round(n/100)/10;
-    return (k%1?k.toFixed(1):String(k))+'k';
-  }
-  return String(n);
-}
 function moneyLine(line){
   return String(line).replace(/\$(\d+)\.00/g, function(_, n){ return chip(parseInt(n, 10)); });
 }
-function cardHTML(c){
-  if(c==null) return '<div class="card back"></div>';
+function cardHTML(c, cls){
+  if(c==null) return '<div class="card back '+(cls||'')+'"></div>';
   var r=E.RANKS[c>>2], s=c&3, red=(s===1||s===2);
-  return '<div class="card'+(red?' red':'')+'"><span class="r">'+(r==='T'?'10':r)+'</span><span class="s">'+E.SYM[s]+'</span></div>';
+  return '<div class="card'+(red?' red':'')+' '+(cls||'')+'"><span class="r">'+(r==='T'?'10':r)+'</span><span class="s">'+E.SYM[s]+'</span></div>';
+}
+function shortName(n){
+  var parts=String(n||'').trim().split(/\s+/);
+  return parts.length>1 ? parts[0]+' '+parts[parts.length-1].charAt(0)+'.' : String(n||'');
+}
+function actionVerb(last){
+  if(!last) return '';
+  if(/^All-in/.test(last)) return 'All-in';
+  if(/^Raise/.test(last)) return 'Raise';
+  if(/^Bet/.test(last)) return 'Bet';
+  if(/^Call/.test(last)) return 'Call';
+  if(/^Check/.test(last)) return 'Check';
+  if(/^Fold/.test(last)) return 'Fold';
+  return '';
+}
+function heroLabel(hole, board){
+  if(!hole||hole.length<2) return '';
+  if(board&&board.length>=3){
+    var s=E.spokenHand(E.evalHand(hole.concat(board)), []);
+    return s.charAt(0).toUpperCase()+s.slice(1);
+  }
+  if((hole[0]>>2)===(hole[1]>>2)) return 'Pocket '+E.RNP[hole[0]>>2];
+  return '';
+}
+function rectOf(x,y,w,h){ return {l:x-w/2,t:y-h/2,r:x+w/2,b:y+h/2}; }
+function hits(a,b,gap){ gap=gap||0; return a.l<b.r+gap && b.l<a.r+gap && a.t<b.b+gap && b.t<a.b+gap; }
+/* Same ring as the cash table: Max at the bottom centre, the other seats
+   clockwise around the outside of the rail. */
+function seatCenters(n, W, H, sizes, heroSize, heroInTable){
+  var pad=3, i, out=[], m=n-1;
+  var sw=0, sh=0;
+  for(i=1;i<n;i++){ sw=Math.max(sw, sizes[i].w); sh=Math.max(sh, sizes[i].h); }
+  if(!sw) sw=90; if(!sh) sh=72;
+  var hh=heroSize.h||sh;
+  var xL=pad+sw/2, xR=Math.max(xL+8, W-pad-sw/2), yT=pad+sh/2, yB=Math.max(yT+8, H-pad-sh/2);
+  out[0]={x:W/2, y:heroInTable?H-pad-hh/2:H-pad-sh/2};
+  var wide=W>H*1.15 && W>=560;
+  var midV=wide?0.15:Math.max(-1+2*(sh+8)/Math.max(1,yB-yT), 0.05);
+  var arcV=wide?0.22:Math.min(18, sh*0.22)*2/Math.max(1,yB-yT);
+  var cU=wide?0.92:1, bU=wide?0.78:1, tU=wide?0.34:0.34;
+  var slots=[[-bU,1],[-1,midV],[-cU,-1+arcV],[-tU,-1],[tU,-1],[cU,-1+arcV],[1,midV],[bU,1]].map(function(uv){
+    return {x:(xL+xR)/2+uv[0]*(xR-xL)/2, y:(yT+yB)/2+uv[1]*(yB-yT)/2};
+  });
+  var used=[];
+  for(i=1;i<=m;i++){
+    var si=m>=8?i-1:Math.min(7, Math.max(0, Math.round(i*9/(m+1))-1));
+    while(used.indexOf(si)>=0 && si<7) si++;
+    used.push(si);
+    out[i]=slots[Math.min(si, 7)];
+  }
+  return out;
 }
 function ios(){
   return /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform==='MacIntel' && navigator.maxTouchPoints>1);
@@ -165,32 +208,49 @@ function openField(){
   $('btnCloseField').onclick=function(){ $('fieldSheet').classList.add('hidden'); };
 }
 
-function visiblePlayers(st){
-  return st.players.filter(function(p){
-    if(p.name==='Max') return false;
-    return p.stack>0||p.inHand;
-  });
-}
-function oppPoint(i, n){
-  var slots={
-    1:[{x:50,y:14}],
-    2:[{x:30,y:18},{x:70,y:18}],
-    3:[{x:18,y:30},{x:50,y:12},{x:82,y:30}],
-    4:[{x:16,y:36},{x:38,y:14},{x:62,y:14},{x:84,y:36}],
-    5:[{x:14,y:42},{x:30,y:20},{x:50,y:10},{x:70,y:20},{x:86,y:42}],
-    6:[{x:13,y:48},{x:28,y:28},{x:42,y:12},{x:58,y:12},{x:72,y:28},{x:87,y:48}],
-    7:[{x:13,y:54},{x:24,y:36},{x:30,y:16},{x:50,y:5},{x:70,y:16},{x:76,y:36},{x:87,y:54}]
-  };
-  var row=slots[n]||slots[7];
-  return row[Math.min(i, row.length-1)];
+function seatOrder(st){
+  var ps=st.players.filter(function(p){ return !p.out && (p.stack>0||p.inHand); });
+  var i=ps.findIndex(function(p){ return p.name==='Max'; });
+  if(i>0) ps=ps.slice(i).concat(ps.slice(0, i));
+  return ps;
 }
 function renderTable(){
   var st=T.tables[T.heroTable];
-  var board=$('board'), seats=$('seats');
-  if(!st){ board.innerHTML=''; seats.innerHTML=''; return; }
-  var cards='';
-  for(var i=0;i<5;i++) cards+=st.board[i]!=null?cardHTML(st.board[i]):'<div class="slot"></div>';
-  board.innerHTML=cards;
+  var wrap=$('tableWrap');
+  if(!st||!wrap) return;
+  var order=seatOrder(st);
+  var showAll=(st.phase==='done'&&st.result&&st.result.type==='showdown')||!!st.revealed;
+  var winners=(st.result&&st.result.winners)||[];
+  var html='';
+  order.forEach(function(p){
+    var isHero=p.name==='Max';
+    var faceUp=p.inHand&&!p.folded&&p.hole&&p.hole.length===2&&(p.shown||showAll);
+    var win=winners.indexOf(p.i)>=0&&st.phase==='done';
+    var verb=actionVerb(p.last);
+    var cls='seat'+(isHero?' hero':'')+(p.inHand&&p.folded?' folded':'')+(st.phase==='betting'&&st.toAct===p.i?' active':'')+(win?' winner':'');
+    var pos=E.posLabel(st, p.i);
+    var bb=E.bbText(p.stack, st.bbAmt);
+    var inner='';
+    if(isHero){
+      var hc=p.hole&&p.hole.length?p.hole.map(function(c){ return cardHTML(c, (p.folded?'dim':'')+(win?' win':'')); }).join(''):'';
+      var hn=p.inHand&&p.folded?'Folded':heroLabel(p.hole, st.board);
+      inner='<div class="hole hero-cards">'+hc+'</div><div class="hero-col"><div class="plate">'+
+        '<div class="hero-hand">'+esc(hn)+'</div><div class="nm">'+esc(p.name)+'</div>'+
+        '<div class="meta"><span class="pos">'+esc(pos)+'</span><span class="stk">'+chip(p.stack)+' <small>'+esc(bb)+'</small></span></div></div>'+
+        (win?'<div class="tag win">Wins</div>':'')+'</div>';
+    } else {
+      if(p.inHand&&!p.folded){
+        inner+=faceUp?'<div class="hole shown">'+p.hole.map(function(c){ return cardHTML(c, win?'win':''); }).join('')+'</div>':'<div class="hole mini">'+cardHTML(null)+cardHTML(null)+'</div>';
+      } else inner+='<div class="hole empty"></div>';
+      inner+='<div class="plate"><div class="pos">'+esc(pos)+'</div><div class="nm" title="'+esc(p.name)+'">'+esc(shortName(p.name))+'</div>'+
+        '<div class="stk">'+chip(p.stack)+'<small>'+esc(bb)+'</small></div></div>';
+      if(win) inner+='<div class="tag win">Wins</div>';
+      else if(verb && p.inHand && st.phase!=='done') inner+='<div class="tag'+(verb==='All-in'?' allin':verb==='Raise'||verb==='Bet'?' agg':'')+'">'+esc(verb)+'</div>';
+    }
+    html+='<div class="'+cls+'" data-i="'+p.i+'">'+inner+'</div>';
+  });
+  Array.prototype.forEach.call(wrap.querySelectorAll('.seat,.chip,.dbtn'), function(el){ el.remove(); });
+  wrap.insertAdjacentHTML('beforeend', html);
   var pot=$('potBox');
   if(st.phase==='done'&&st.result){
     var sent=E.winSentence(st);
@@ -200,36 +260,112 @@ function renderTable(){
     pot.className='';
     pot.textContent='Pot '+chip(E.potTotal(st));
   }
+  var bhtml='';
+  for(var i=0;i<5;i++) bhtml+=i<st.board.length?cardHTML(st.board[i]):'<div class="slot"></div>';
+  $('board').innerHTML=bhtml;
   var logo=$('feltLogo');
-  if(logo) logo.textContent=T.phase==='final'?'FINAL TABLE':T.phase==='break'?'BREAK':'TABLE '+(T.heroTable+1);
-  var opp=visiblePlayers(st);
-  var html='';
-  opp.forEach(function(p, idx){
-    var pt=oppPoint(idx, opp.length);
-    var pos=E.posLabel(st, p.i);
-    var shown=p.shown||(st.phase==='done'&&st.result&&st.result.type==='showdown'&&!p.folded&&p.inHand);
-    var cardsH=shown&&p.hole&&p.hole.length?'<div class="cards shown">'+p.hole.map(cardHTML).join('')+'</div>':'';
-    var win=st.result&&st.result.winners&&st.result.winners.indexOf(p.i)>=0;
-    var allin=p.allIn||(p.stack===0&&p.inHand&&!p.folded);
-    var cls='seat'+(p.folded?' folded':'')+(st.toAct===p.i&&st.phase==='betting'?' active':'')+(win?' winner':'')+(allin?' allin':'');
-    var dealer=st.button===p.i?'<div class="d">D</div>':'';
-    var flag=(win?'WIN':allin?'ALL-IN':pos)+(p.bet>0?' '+chip(p.bet):'');
-    html+='<div class="'+cls+'" style="left:'+pt.x+'%;top:'+pt.y+'%">'+dealer+cardsH+
-      '<div class="plate"><div class="nm">'+esc(p.name)+'</div><div class="pos'+(p.bet>0?' betline':'')+'">'+esc(flag)+'</div>'+
-      '<div class="stk">'+compact(p.stack)+' · '+E.bbText(p.stack, st.bbAmt).replace(' BB','bb')+'</div></div></div>';
-  });
-  seats.innerHTML=html;
-  var max=st.players.filter(function(p){ return p.name==='Max'; })[0];
-  var bar=$('heroBar');
-  if(!max){ bar.innerHTML=''; return; }
-  var hand='';
-  if(max.hole&&max.hole.length===2&&st.board.length>=1){
-    try{ hand=E.spokenHand(E.evalHand(max.hole.concat(st.board)), []); }catch(e){ hand=''; }
+  if(logo) logo.textContent=T.phase==='final'?'FINAL TABLE':(T.heroTable?'TABLE 2':'TABLE 1');
+  layoutSeats(st, order);
+}
+function layoutSeats(st, order){
+  var wrap=$('tableWrap'); if(!wrap) return;
+  var TW=wrap.clientWidth, TH=wrap.clientHeight;
+  if(!TW||!TH) return;
+  var seats=Array.prototype.slice.call(wrap.querySelectorAll('.seat'));
+  var n=order.length;
+  if(!n||seats.length!==n) return;
+  var sizes=seats.map(function(el){ return {w:el.offsetWidth, h:el.offsetHeight}; });
+  var heroIn=order[0]&&order[0].name==='Max';
+  var centers=seatCenters(n, TW, TH, sizes, heroIn?sizes[0]:sizes[0], true);
+  if(heroIn&&n>1){
+    var hr=rectOf(centers[0].x, centers[0].y, sizes[0].w, sizes[0].h);
+    for(var q=1;q<n;q++){
+      var qr=rectOf(centers[q].x, centers[q].y, sizes[q].w, sizes[q].h);
+      if(hits(qr, hr, 6)) centers[q]={x:centers[q].x, y:Math.max(sizes[q].h/2+2, hr.t-8-sizes[q].h/2)};
+    }
   }
-  bar.classList.toggle('active', st.phase==='betting'&&st.toAct===max.i);
-  bar.innerHTML='<div class="cards">'+(max.hole||[]).map(cardHTML).join('')+'</div><div><div class="who">Max · '+esc(E.posLabel(st, max.i)||'')+'</div>'+
-    '<div class="stk">'+chip(max.stack)+' · '+E.bbText(max.stack, st.bbAmt)+'</div>'+
-    '<div class="hand">'+esc(hand)+'</div></div>';
+  if(!wrap.classList.contains('tight') && !layoutSeats.retry){
+    var need=false;
+    for(var a=0;a<n&&!need;a++) for(var b=a+1;b<n;b++){
+      if(hits(rectOf(centers[a].x,centers[a].y,sizes[a].w,sizes[a].h), rectOf(centers[b].x,centers[b].y,sizes[b].w,sizes[b].h), 0)){ need=true; break; }
+    }
+    if(need){ wrap.classList.add('tight'); layoutSeats.retry=true; try{ renderTable(); } finally { layoutSeats.retry=false; } return; }
+  }
+  var felt=feltEllipse(wrap);
+  seats.forEach(function(el, k){
+    var w=sizes[k].w, h=sizes[k].h, c=centers[k];
+    var x=c.x, y=c.y;
+    // Keep the plate outside the rail. Nudge away from the felt centre until the
+    // inner edge of the seat clears the ellipse, without leaving the table area.
+    var guard=0;
+    while(seatHitsFelt(x, y, w, h, felt) && guard++<8){
+      var dx=x-felt.cx, dy=y-felt.cy, d=Math.sqrt(dx*dx+dy*dy)||1;
+      x+=dx/d*3; y+=dy/d*3;
+    }
+    x=Math.min(Math.max(x, w/2+1), TW-w/2-1);
+    y=Math.min(Math.max(y, h/2+1), TH-h/2-1);
+    el.style.left=(x-w/2)+'px';
+    el.style.top=(y-h/2)+'px';
+    centers[k]={x:x, y:y};
+  });
+  var pot=$('potBox'), board=$('board');
+  var topB=0, botT=TH;
+  centers.forEach(function(c, k){
+    var r=rectOf(c.x, c.y, sizes[k].w, sizes[k].h);
+    if(r.t<TH*0.28) topB=Math.max(topB, r.b);
+    if(r.b>TH*0.72) botT=Math.min(botT, r.t);
+  });
+  var bh=board.offsetHeight||60, ph=pot.offsetHeight||28;
+  var cy=topB+(botT-topB)*0.42;
+  var by=Math.round(cy), py=Math.round(by+bh/2+8+ph/2);
+  board.style.left=(TW/2)+'px'; board.style.top=by+'px';
+  pot.style.left=(TW/2)+'px'; pot.style.top=py+'px';
+  order.forEach(function(p, k){
+    if(p.i===st.button){
+      var spot=towardFelt(centers[k], sizes[k], felt, 16, 16);
+      var d=document.createElement('div');
+      d.className='dbtn'; d.title='Dealer button'; d.textContent='D';
+      d.style.left=spot.x+'px'; d.style.top=spot.y+'px';
+      wrap.appendChild(d);
+    }
+    if(p.bet>0 && st.phase!=='done'){
+      var chipEl=document.createElement('div');
+      var agg=st.streetAggressor===p.i && st.phase==='betting';
+      chipEl.className='chip'+(agg?' agg':'');
+      chipEl.innerHTML='<i></i>'+chip(p.bet);
+      wrap.appendChild(chipEl);
+      var cw=chipEl.offsetWidth||54, ch=chipEl.offsetHeight||23;
+      var cs=towardFelt(centers[k], sizes[k], felt, cw, ch);
+      chipEl.style.left=cs.x+'px'; chipEl.style.top=cs.y+'px';
+    }
+  });
+}
+function feltEllipse(wrap){
+  var f=$('felt').getBoundingClientRect();
+  var w=wrap.getBoundingClientRect();
+  return {cx:f.left-w.left+f.width/2, cy:f.top-w.top+f.height/2, rx:f.width/2, ry:f.height/2};
+}
+function outsideFelt(x, y, felt){
+  var nx=(x-felt.cx)/felt.rx, ny=(y-felt.cy)/felt.ry;
+  return nx*nx+ny*ny>1;
+}
+function seatHitsFelt(x, y, w, h, felt){
+  var ix, iy;
+  for(iy=0;iy<=4;iy++) for(ix=0;ix<=4;ix++){
+    if(!outsideFelt(x-w/2+w*ix/4, y-h/2+h*iy/4, felt)) return true;
+  }
+  return false;
+}
+function towardFelt(center, size, felt, w, h){
+  var dx=felt.cx-center.x, dy=felt.cy-center.y, d=Math.sqrt(dx*dx+dy*dy)||1;
+  dx/=d; dy/=d;
+  var dist=Math.max(size.w, size.h)*0.42+Math.max(w, h)*0.35;
+  var x=center.x+dx*dist, y=center.y+dy*dist;
+  if(outsideFelt(x, y, felt)){
+    x=center.x+dx*(dist+10);
+    y=center.y+dy*(dist+10);
+  }
+  return {x:x, y:y};
 }
 
 function renderMeta(){
@@ -296,7 +432,7 @@ function renderControls(){
 }
 function renderPlay(){
   show('start', false); show('breakScreen', false); show('endScreen', false); show('play', true);
-  renderMeta(); renderTable(); renderTicker(); renderControls();
+  renderMeta(); renderTicker(); renderControls(); renderTable();
 }
 function renderBreak(){
   show('start', false); show('play', false); show('endScreen', false); show('breakScreen', true);
@@ -422,6 +558,11 @@ function bind(){
     location.href='../index.html';
   };
   showStart();
+  window.addEventListener('resize', function(){
+    var wrap=$('tableWrap');
+    if(wrap) wrap.classList.remove('tight');
+    if(T && $('play') && !$('play').classList.contains('hidden')) renderTable();
+  });
 }
 if(document.readyState==='loading') document.addEventListener('DOMContentLoaded', bind);
 else bind();
