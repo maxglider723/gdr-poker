@@ -416,9 +416,22 @@ function renderControls(){
     var w=G.widget(T.tables[T.heroTable]);
     if(!w){ box.innerHTML=''; prompt.textContent=''; return; }
     prompt.textContent=w.prompt;
+    var html='';
+    if(w.quick&&w.quick.length){
+      html+='<div class="quick">';
+      w.quick.forEach(function(q){
+        if(q.enabled){
+          var act=q.action==='allin'?'allin':'raise '+(q.to||0);
+          html+='<button type="button" class="abtn bet'+(q.allin?' danger':'')+'" data-act="'+esc(act)+'">'+esc(q.label)+'</button>';
+        } else {
+          html+='<button type="button" class="abtn bet" disabled>'+esc(q.label)+'</button>';
+        }
+      });
+      html+='</div>';
+    }
     var n=w.options.length;
     var cls=n<=1?'one':n===3||n>=5?'three':'';
-    var html='<div class="acts '+cls+'">';
+    html+='<div class="acts '+cls+'">';
     w.options.forEach(function(o){
       var c='abtn';
       if(o.kind==='fold'||o.action==='fold') c+=' fold';

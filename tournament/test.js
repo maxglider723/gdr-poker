@@ -82,6 +82,8 @@ eq(G.PRIZE, 320, 'pool');
 })();
 
 var importer=process.env.GDR_IMPORTER||'/home/ubuntu/.cursor/projects/workspace/uploads/import_html_session_3acd.py';
+var importerReady=fs.existsSync(importer);
+if(!importerReady) console.log('Review importer not on this machine; export checks skipped.');
 function runImport(exp, args){
   var file=path.join('/tmp', 'gdr-t-'+process.pid+'-'+Math.random().toString(16).slice(2)+'.json');
   fs.writeFileSync(file, JSON.stringify(exp));
@@ -110,7 +112,7 @@ seeds.forEach(function(seed){
   var settle=0;
   while(t.status==='hero'&&settle++<12) step();
   check(t.history.length>=1, 'played a hand before the boundary export');
-  if(t.status!=='complete'){
+  if(importerReady && t.status!=='complete'){
     var mid=G.buildExport(t);
     eq(mid.complete, t.status==='eliminated', 'mid-tournament complete flag');
     eq(mid.mode, 'tournament', 'mode');
@@ -171,12 +173,75 @@ seeds.forEach(function(seed){
   eq(exp.decisionSnapshots.length, t.decisions.length, 'snapshot per decision');
   eq(exp.commandSequence, exp.decisionSnapshots.length+1, 'command sequence');
   eq(exp.engine.players.reduce(function(s,p){ return s+p.stack; }, 0), exp.totalCents, 'engine chips');
+  console.log('seed '+seed+': winner '+t.winner+', Max '+G.ordinal(t.places.Max)+', '+t.history.length+' hands, '+t.decisions.length+' decisions, break ok');
+  if(!importerReady) return;
   var run=runImport(exp, ['--dry-run']);
   check(run.status===0, 'import seed '+seed+'\n'+(run.stdout||'')+(run.stderr||''));
   check((run.stdout||'').indexOf('RESULT: PASS')>=0, 'PASS seed '+seed);
   check((run.stdout||'').indexOf('snapshot reconciliation mismatches: 0')>=0, 'no snapshot mismatches');
-  console.log('seed '+seed+': winner '+t.winner+', Max '+G.ordinal(t.places.Max)+', '+t.history.length+' hands, '+t.decisions.length+' decisions, break ok');
 });
+
+(function(){
+  function q(over){
+    var base={street:'preflop', streetRaises:0, limpers:0, callers:0, spot:'ip', bb:100, raiseTo:0, stackChips:20000, maxTo:20000, minTo:200, canRaise:true};
+    Object.keys(over).forEach(function(k){ base[k]=over[k]; });
+    return G.quickSizes(base);
+  }
+  function byId(list, id){ for(var i=0;i<list.length;i++) if(list[i].id===id) return list[i]; return null; }
+  eq(G.isolationBb('ip', 0), null, 'no iso without a limp');
+  eq(G.isolationBb('ip', 1), 5, 'IP 1 limper is 5 BB');
+  eq(G.isolationBb('ip', 2), 6, 'IP 2 limpers');
+  eq(G.isolationBb('ip', 3), 7, 'IP 3 limpers');
+  eq(G.isolationBb('sb', 1), 6, 'SB 1 limper is 6 BB');
+  eq(G.isolationBb('sb', 2), 7, 'SB 2 limpers');
+  eq(G.isolationBb('sb', 3), 8, 'SB 3 limpers');
+  eq(G.isolationBb('bb', 1), 6, 'BB 1 limper is 6 BB');
+  eq(G.isolationBb('bb', 2), 7, 'BB 2 limpers');
+  eq(G.isolationBb('bb', 3), 8, 'BB 3 limpers');
+  eq(G.squeezeMultiple(true, 0), 3, 'IP 3-bet');
+  eq(G.squeezeMultiple(true, 1), 4, 'IP squeeze 1 caller');
+  eq(G.squeezeMultiple(true, 2), 5, 'IP squeeze 2 callers');
+  eq(G.squeezeMultiple(false, 0), 4, 'blind 3-bet');
+  eq(G.squeezeMultiple(false, 1), 5, 'blind squeeze 1 caller');
+  eq(G.squeezeMultiple(false, 2), 6, 'blind squeeze 2 callers');
+  var none=q({limpers:0});
+  eq(byId(none,'iso').enabled, false, 'iso hidden without limpers');
+  eq(byId(none,'squeeze').enabled, false, 'squeeze hidden unopened');
+  eq(byId(none,'open').to, 250, 'open 2.5x at 100');
+  eq(byId(q({limpers:1, spot:'ip'}),'iso').to, 500, 'IP iso 500');
+  eq(byId(q({limpers:2, spot:'sb'}),'iso').to, 700, 'SB iso 700');
+  eq(byId(q({limpers:3, spot:'bb'}),'iso').to, 800, 'BB iso 800');
+  eq(byId(q({streetRaises:1, raiseTo:250, callers:0, spot:'ip'}),'squeeze').to, 750, 'IP 3-bet 750');
+  eq(byId(q({streetRaises:1, raiseTo:250, callers:1, spot:'ip'}),'squeeze').to, 1000, 'IP one caller');
+  eq(byId(q({streetRaises:1, raiseTo:250, callers:2, spot:'ip'}),'squeeze').to, 1250, 'IP two callers');
+  eq(byId(q({streetRaises:1, raiseTo:250, callers:0, spot:'bb'}),'squeeze').to, 1000, 'BB 4x');
+  eq(byId(q({streetRaises:1, raiseTo:250, callers:1, spot:'sb'}),'squeeze').to, 1250, 'SB plus a caller');
+  eq(byId(q({streetRaises:1, raiseTo:200, callers:2, spot:'bb'}),'squeeze').to, 1200, 'BB two callers');
+  var capped=byId(q({limpers:3, spot:'sb', stackChips:2000, maxTo:400, bb:100}),'iso');
+  eq(capped.to, 400, 'iso capped at the stack');
+  eq(capped.allin, true, 'a capped size is an all-in');
+  var short=byId(q({limpers:1, spot:'ip', stackChips:1500, maxTo:1500, bb:100}),'iso');
+  eq(short.to, 1500, '15 BB shoves');
+  eq(short.allin, true, '15 BB labeled all-in');
+  check(short.label.indexOf('All-in')===0, 'short label '+short.label);
+  var justOver=byId(q({limpers:1, spot:'ip', stackChips:1600, maxTo:1600, bb:100}),'iso');
+  eq(justOver.to, 500, '16 BB still isolates');
+  eq(justOver.allin, false, '16 BB is not a shove');
+  eq(q({street:'flop', limpers:2}).length, 0, 'no quick sizes postflop');
+  var st=E.newTable([
+    {name:'Max',stack:10000},{name:'Limp',stack:10000},{name:'Btn',stack:10000},{name:'SB',stack:10000},{name:'BB',stack:10000}
+  ], 50, 100);
+  st.phase='betting'; st.street='preflop'; st.streetRaises=0; st.button=2; st.sb=3; st.bb=4;
+  st.currentBet=100; st.minRaise=100; st.raiseId=1; st.toAct=0; st.bbAmt=100; st.sbAmt=50;
+  st.players.forEach(function(p){ p.inHand=true; p.folded=false; p.allIn=false; p.out=false; p.acted=false; p.bet=0; p.contrib=0; p.stack=10000; p.hole=[0,4]; });
+  st.players[1].bet=100; st.players[1].contrib=100; st.players[1].stack=9900; st.players[1].acted=true;
+  st.players[3].bet=50; st.players[3].contrib=50; st.players[3].stack=9950; st.players[3].acted=true;
+  st.players[4].bet=100; st.players[4].contrib=100; st.players[4].stack=9900; st.players[4].acted=true;
+  var w=G.widget(st);
+  var iso=null; w.quick.forEach(function(b){ if(b.id==='iso') iso=b; });
+  eq(iso&&iso.enabled, true, 'widget offers iso');
+  eq(iso.to, 500, 'widget iso amount');
+})();
 
 var root=fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
 check(root.indexOf("var REGULARS=['Max','Christian','Marshall','Molly','Lauren Alamo','Jack']")>=0, 'cash regulars intact');
@@ -185,7 +250,7 @@ check(root.indexOf('HAND_LIMIT')>=0, 'cash hand limit remains');
 var sw=fs.readFileSync(path.join(__dirname, '..', 'sw.js'), 'utf8');
 check(sw.indexOf("c.put('./index.html'")<0, 'service worker does not store every navigation as index.html');
 check(sw.indexOf('tournament')>=0, 'service worker knows the tournament');
-check(sw.indexOf('gdr-shell-v4')>=0, 'service worker cache version was bumped');
+check(sw.indexOf('gdr-shell-v5')>=0, 'service worker cache version was bumped');
 check(sw.indexOf("cache:'no-cache'")>=0, 'app code is revalidated with the network');
 check(sw.indexOf('isCode')>=0, 'scripts are not stuck on the first cached copy');
 

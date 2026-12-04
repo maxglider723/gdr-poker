@@ -249,6 +249,78 @@ function checkWinner(T){
 function markMax(T){
   if(!maxAlive(T)&&T.places.Max&&!T.maxFinish) T.maxFinish=T.places.Max;
 }
+function roundToChips(n){ return Math.round(n/10)*10; }
+/* Isolation raise, in big blinds. IP 4+1 per limper, SB 5+1 per limper,
+   BB 6+1 per limper after the first. No size when nobody has limped. */
+function isolationBb(spot, limpers){
+  limpers=limpers||0;
+  if(limpers<1) return null;
+  if(spot==='bb') return 6+Math.max(0, limpers-1);
+  if(spot==='sb') return 5+limpers;
+  return 4+limpers;
+}
+/* 3-bet / squeeze multiple of the open. IP 3x, blinds 4x, plus 1x per caller. */
+function squeezeMultiple(inPosition, callers){
+  return (inPosition?3:4)+Math.max(0, callers||0);
+}
+function quickSizes(o){
+  o=o||{};
+  if(o.street!=='preflop') return [];
+  var bb=o.bb||100, buttons=[];
+  var stackBB=(o.stackChips||0)/bb;
+  var short=stackBB<=15;
+  function finish(id, title, raw, applies){
+    if(!applies||!o.canRaise){
+      buttons.push({id:id, label:title, enabled:false, to:null, allin:false, action:null});
+      return;
+    }
+    var to=short?o.maxTo:roundToChips(raw);
+    if(!short){
+      if(to>o.maxTo) to=o.maxTo;
+      if(o.minTo!=null&&to<o.minTo) to=Math.min(o.maxTo, o.minTo);
+      to=roundToChips(to);
+      if(to>o.maxTo) to=o.maxTo;
+    }
+    var allin=!!short||to>=o.maxTo;
+    if(allin) to=o.maxTo;
+    buttons.push({
+      id:id,
+      label:allin?('All-in '+E.chipText(to)):(title+' '+E.chipText(to)),
+      enabled:true,
+      to:to,
+      allin:allin,
+      action:allin?'allin':'raise'
+    });
+  }
+  var isoBb=isolationBb(o.spot, o.limpers);
+  finish('iso', 'Raise over limpers', isoBb==null?0:bb*isoBb, isoBb!=null&&o.streetRaises===0);
+  var facing=o.streetRaises===1&&o.raiseTo>0;
+  finish('squeeze', 'Squeeze / 3-bet', facing?o.raiseTo*squeezeMultiple(o.spot==='ip', o.callers):0, !!facing);
+  if(o.streetRaises===0&&!(o.limpers>0)) finish('open', 'Open 2.5x', bb*2.5, true);
+  return buttons;
+}
+function quickFromState(st){
+  var i=st.toAct, p=st.players[i], bb=st.bbAmt||100, L=E.legal(st, i);
+  var spot=i===st.bb?'bb':i===st.sb?'sb':'ip';
+  var limpers=0, callers=0, q;
+  if(st.street==='preflop'&&st.streetRaises===0){
+    for(q=0;q<st.players.length;q++){
+      var lp=st.players[q];
+      if(lp.i!==i&&lp.inHand&&!lp.folded&&lp.i!==st.bb&&lp.bet>=bb) limpers++;
+    }
+  }
+  if(st.street==='preflop'&&st.streetRaises===1){
+    for(q=0;q<st.players.length;q++){
+      var c=st.players[q];
+      if(c.i!==i&&c.inHand&&!c.folded&&c.i!==st.streetAggressor&&c.bet>=st.currentBet) callers++;
+    }
+  }
+  return quickSizes({
+    street:st.street, streetRaises:st.streetRaises, limpers:limpers, callers:callers,
+    spot:spot, bb:bb, raiseTo:st.currentBet, stackChips:p.stack+p.bet,
+    maxTo:L.maxTo, minTo:L.minTo, canRaise:L.canRaise
+  });
+}
 function widget(st){
   if(!st||st.phase!=='betting'||st.toAct<0) return null;
   var i=st.toAct, p=st.players[i];
@@ -290,7 +362,8 @@ function widget(st){
     maxRaiseTo:L.canRaise?L.maxTo:null,
     canRaise:!!L.canRaise,
     toCall:L.toCall,
-    pot:L.pot
+    pot:L.pot,
+    quick:quickFromState(st)
   };
 }
 function capturePending(T, st){
@@ -833,7 +906,8 @@ var api={
   buildExport:buildExport, exportFilename:exportFilename, publicView:publicView,
   standings:standings, fieldLeft:fieldLeft, currentBlinds:currentBlinds, peekBlinds:peekBlinds,
   handsUntilNextLevel:handsUntil,
-  payoutFor:payoutFor, ordinal:ordinal, widget:widget, chipSum:chipSum
+  payoutFor:payoutFor, ordinal:ordinal, widget:widget, chipSum:chipSum,
+  roundToChips:roundToChips, isolationBb:isolationBb, squeezeMultiple:squeezeMultiple, quickSizes:quickSizes
 };
 if(typeof module!=='undefined'&&module.exports) module.exports=api;
 root.GdrTournament=api;
