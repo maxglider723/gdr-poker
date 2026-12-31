@@ -1,0 +1,18 @@
+{
+  "name": "GDR Vegas",
+  "short_name": "GDR Vegas",
+  "description": "Vegas cash-game practice at $1/$2 or $1/$3, with rake and a 36-hand session.",
+  "id": "./",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#120814",
+  "theme_color": "#120814",
+  "icons": [
+    {"src": "../icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
+    {"src": "../icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"},
+    {"src": "../icons/icon-512-maskable.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"},
+    {"src": "../icons/apple-touch-icon.png", "sizes": "180x180", "type": "image/png"}
+  ]
+}
