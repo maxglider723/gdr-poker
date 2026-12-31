@@ -320,6 +320,32 @@ async function runViewport(browser, base, width, height, seats){
     if(problem) break;
     var clashNow=await page.evaluate(overlapScript());
     if(clashNow){ problem=width+'x'+height+' '+seats+' '+clashNow; break; }
+    var clipNow=await page.evaluate(function(){
+      var controls=document.getElementById('controls');
+      var ticker=document.getElementById('ticker');
+      var prompt=document.getElementById('prompt');
+      if(!controls || controls.classList.contains('idle')) return '';
+      var cr=controls.getBoundingClientRect();
+      function hit(a, b){ return a.left<b.right-0.5 && b.left<a.right-0.5 && a.top<b.bottom-0.5 && b.top<a.bottom-0.5; }
+      if(ticker && hit(cr, ticker.getBoundingClientRect())) return 'action panel intersects log';
+      if(prompt && hit(cr, prompt.getBoundingClientRect())) return 'action panel intersects status line';
+      var nodes=controls.querySelectorAll('button, input'), i, r;
+      for(i=0;i<nodes.length;i++){
+        r=nodes[i].getBoundingClientRect();
+        if(r.width<1 || r.height<1) continue;
+        if(r.top<cr.top-1 || r.bottom>cr.bottom+1) return 'button clipped by action panel';
+        if(r.bottom>window.innerHeight+1 || r.top<0) return 'button clipped by viewport';
+        if(r.height<44) return 'tap target '+Math.round(r.height);
+      }
+      if(cr.bottom>window.innerHeight+1) return 'action panel clipped by viewport';
+      var sizeBtns=[].slice.call(controls.querySelectorAll('.acts.three .abtn'));
+      if(sizeBtns.length===3){
+        var tops=sizeBtns.map(function(b){ return Math.round(b.getBoundingClientRect().top); });
+        if(Math.max.apply(null, tops)-Math.min.apply(null, tops)>2) return 'size buttons not on one row';
+      }
+      return '';
+    });
+    if(clipNow){ problem=width+'x'+height+' '+clipNow; break; }
     var st=await page.evaluate(function(){
       var pot=document.getElementById('potBox');
       return {
@@ -392,7 +418,7 @@ async function main(){
   var browser=await puppeteer.launch({executablePath:chrome, headless:'new', args:['--no-sandbox','--disable-gpu']});
   var fail=0;
   try{
-    var views=[[390,844,9],[375,667,9],[390,844,10],[375,667,10]];
+    var views=[[390,844,9],[375,667,9],[390,664,9],[390,844,10],[375,667,10],[390,664,10]];
     for(var i=0;i<views.length;i++){
       var out=await runViewport(browser, 'http://127.0.0.1:'+hosted.port, views[i][0], views[i][1], views[i][2]);
       if(out.problem){ fail++; console.error('FAIL: '+out.problem); }

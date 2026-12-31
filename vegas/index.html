@@ -65,7 +65,7 @@ h1.neon span,.sign span{color:var(--neon2);text-shadow:0 0 2px #4de2ff}
 .row{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;align-items:center}
 .hbtn,.abtn{min-height:44px;border-radius:12px;border:1px solid #5a3a66;background:var(--btn2);font-weight:700;padding:8px 12px}
 .hbtn.primary,.abtn.go{background:#1d5a37;border-color:#2c8a55}
-.abtn{min-height:40px;font-size:14px}
+.abtn{height:44px;min-height:44px;max-height:44px;font-size:15px;padding:0 6px;line-height:42px}
 .abtn.fold{background:#3a2a2a;border-color:#5a3a3a}
 .abtn.call{background:#1d5a37;border-color:#2c8a55}
 .abtn.bet{background:#24384a;border-color:#355a78}
@@ -172,10 +172,12 @@ header .hbtn{padding:0 10px;white-space:nowrap;flex:0 0 auto;height:40px;min-hei
 #prompt,#controls{position:relative;z-index:9}
 #prompt{padding:4px 10px 0;color:#e6d4ea;font-size:14px;height:24px;flex:0 0 24px;overflow:auto;white-space:nowrap}
 #err{height:16px;flex:0 0 16px;overflow:hidden}
-#controls{padding:4px 8px calc(6px + env(safe-area-inset-bottom));display:flex;flex-direction:column;justify-content:flex-end;gap:4px;flex:0 0 228px;height:228px;overflow:hidden}
+#err:empty{height:0;flex-basis:0;padding:0}
+#controls{padding:4px 8px calc(4px + env(safe-area-inset-bottom));display:flex;flex-direction:column;justify-content:flex-end;gap:6px;flex:0 0 252px;height:252px;overflow:hidden}
 #controls.idle{justify-content:flex-end;flex:0 0 auto;height:auto}
 .abtn,.hbtn{flex:0 0 auto}
 .quick{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.quick.one{grid-template-columns:1fr}
 .quick .abtn{width:100%;text-align:center;padding-left:8px;padding-right:8px}
 .abtn:disabled{opacity:.4}
 .acts{display:grid;grid-template-columns:1fr 1fr;gap:6px}
@@ -196,7 +198,7 @@ textarea.export{width:100%;flex:1;min-height:140px;border-radius:10px;border:1px
 @media (max-width:640px){
   .facts,.setup{grid-template-columns:1fr}
   header .hbtn{min-width:40px;min-height:40px;padding:0 8px;font-size:12px}
-  header{flex-basis:52px;height:52px}
+  header{flex-basis:44px;height:44px}
   header .hbtn{min-width:32px;padding:0 4px;font-size:11px}
   header{gap:4px;padding-left:4px;padding-right:4px}
   .sign{padding:2px 5px;font-size:12px}
@@ -220,23 +222,23 @@ textarea.export{width:100%;flex:1;min-height:140px;border-radius:10px;border:1px
   .seat .stk small{display:none}
   .seat.hero .nm{display:none}
   .seat.hero .plate{min-width:136px;max-width:136px}
-  .acts.three{grid-template-columns:1fr 1fr}
+  .acts.three{grid-template-columns:1fr 1fr 1fr}
   h1.neon{font-size:28px}
   .sign{font-size:13px;padding:2px 7px}
   #ticker{height:38px;max-height:38px;flex-basis:38px}
-  #controls{flex-basis:228px;height:228px}
-  .abtn{min-height:36px;font-size:13px;padding:4px 8px}
+  #controls{flex-basis:252px;height:252px}
+  .abtn{height:44px;min-height:44px;max-height:44px;font-size:14px;padding:0 6px}
 }
 @media (max-height:700px){
-  .abtn{min-height:40px;font-size:13px}
-  .quick{flex-direction:row;flex-wrap:wrap}
-  .quick .abtn{width:auto;flex:1 1 46%;min-height:36px;font-size:12px;padding:4px 8px}
-  #ticker{height:36px;max-height:36px;flex-basis:36px;font-size:12px;padding:0 8px}
-  #ticker div{height:16px;line-height:16px}
+  .abtn{height:44px;min-height:44px;max-height:44px;font-size:14px}
+  .quick{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+  .quick .abtn{width:100%;height:44px;min-height:44px;font-size:14px;padding:0 6px}
+  #ticker{height:22px;max-height:22px;flex-basis:22px;font-size:11px;padding:0 8px}
+  #ticker div{height:11px;line-height:11px}
   #feltLogo{display:none}
-  #prompt{font-size:12px;padding-top:2px;height:20px;flex-basis:20px}
-  #controls{padding:3px 6px calc(4px + env(safe-area-inset-bottom));gap:3px;flex-basis:196px;height:196px}
-  .quick .abtn,.acts .abtn{min-height:32px;font-size:12px;padding:2px 6px}
+  #prompt{font-size:12px;padding-top:0;height:16px;flex-basis:16px}
+  #controls{padding:2px 6px calc(3px + env(safe-area-inset-bottom));gap:6px;flex-basis:248px;height:248px}
+  .quick .abtn,.acts .abtn{height:44px;min-height:44px;max-height:44px;font-size:13px;padding:0 4px}
   #tableWrap{--hw:22px;--sw:62px;--seat-h:52px;--hero-h:78px}
   .seat .plate{padding:1px 3px 2px;height:40px}
   .seat.hero .plate{height:auto;min-height:48px;padding:2px 6px 3px;overflow:hidden}

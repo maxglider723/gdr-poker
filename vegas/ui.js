@@ -1501,28 +1501,43 @@ function renderControls(){
     if(!w){ box.innerHTML=''; prompt.textContent=''; return; }
     prompt.textContent=w.prompt;
     var html='';
-    if(w.quick&&w.quick.length){
-      html+='<div class="quick">';
-      w.quick.forEach(function(q){
-        if(q.enabled){
-          var act=q.action==='allin'?'allin':'raise '+(q.to||0);
-          html+='<button type="button" class="abtn bet'+(q.allin?' danger':'')+'" data-act="'+esc(act)+'">'+esc(q.label)+'</button>';
-        } else html+='<button type="button" class="abtn bet" disabled>'+esc(q.label)+'</button>';
-      });
-      html+='</div>';
-    }
-    var n=w.options.length;
-    html+='<div class="acts '+(n<=1?'one':n===3||n>=5?'three':'')+'">';
-    w.options.forEach(function(o){
+    function optBtn(o){
       var c='abtn';
       if(o.kind==='fold'||o.action==='fold') c+=' fold';
       else if(o.kind==='call'||o.kind==='check'||o.action==='call'||o.action==='check') c+=' call';
       else c+=' bet';
       if(o.danger) c+=' danger';
       var act=o.action==='raise'||o.action==='allin'?(o.action==='allin'?'allin':'raise '+(o.to||0)):o.action;
-      html+='<button type="button" class="'+c+'" data-act="'+esc(act)+'">'+esc(o.label)+'</button>';
-    });
-    html+='</div>';
+      var label=o.label;
+      if(o.kind==='third') label='1/3 '+money(o.to);
+      else if(o.kind==='half') label='1/2 '+money(o.to);
+      else if(o.kind==='threeq') label='3/4 '+money(o.to);
+      else if(o.kind==='pot') label='Pot '+money(o.to);
+      return '<button type="button" class="'+c+'" data-act="'+esc(act)+'">'+esc(label)+'</button>';
+    }
+    function findKind(kind){
+      var j;
+      for(j=0;j<w.options.length;j++) if(w.options[j].kind===kind) return w.options[j];
+      return null;
+    }
+    if(w.quick&&w.quick.length){
+      var quick='';
+      w.quick.forEach(function(q){
+        if(!q.enabled) return;
+        var act=q.action==='allin'?'allin':'raise '+(q.to||0);
+        quick+='<button type="button" class="abtn bet'+(q.allin?' danger':'')+'" data-act="'+esc(act)+'">'+esc(q.label)+'</button>';
+      });
+      if(quick) html+='<div class="quick'+(w.quick.filter(function(q){ return q.enabled; }).length===1?' one':'')+'">'+quick+'</div>';
+    }
+    var fold=findKind('fold'), call=findKind('call')||findKind('check');
+    var face='';
+    if(fold) face+=optBtn(fold);
+    if(call) face+=optBtn(call);
+    if(face) html+='<div class="acts'+(fold&&call?'':' one')+'">'+face+'</div>';
+    var sizes=[findKind('third'), findKind('half'), findKind('threeq')].filter(Boolean);
+    if(sizes.length) html+='<div class="acts'+(sizes.length===3?' three':sizes.length===1?' one':'')+'">'+sizes.map(optBtn).join('')+'</div>';
+    var main=[findKind('pot')||findKind('open'), findKind('allin')].filter(Boolean);
+    if(main.length) html+='<div class="acts'+(main.length===1?' one':'')+'">'+main.map(optBtn).join('')+'</div>';
     if(w.allowCustom){
       html+='<div class="custom"><input id="customAmt" type="text" inputmode="numeric" placeholder="Raise to, whole dollars" aria-label="Raise to, whole dollars" autocomplete="off"><button type="button" id="customGo">Go</button></div>';
     }

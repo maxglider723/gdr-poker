@@ -329,7 +329,7 @@ check(vegasHtml.indexOf('backdrop-filter')<0 && vegasHtml.indexOf('filter:blur')
 check(vegasHtml.indexOf('0 0 18px #ff4fd8')<0 && vegasHtml.indexOf('0 0 10px #ff4fd888')<0 && vegasHtml.indexOf('0 0 8px var(--neon)')<0, 'neon sign no longer casts a wide glow');
 check(vegasHtml.indexOf('100dvh')>=0 && vegasHtml.indexOf('overscroll-behavior:none')>=0, 'play shell is a locked dvh viewport');
 check(vegasHtml.indexOf('#fx{')>=0 && vegasHtml.indexOf('id="fx"')>=0, 'animations run in an overlay layer');
-check(vegasHtml.indexOf('#controls{')>=0 && vegasHtml.indexOf('height:228px')>=0, 'action controls keep a fixed height');
+check(vegasHtml.indexOf('#controls{')>=0 && vegasHtml.indexOf('height:252px')>=0, 'action controls keep a fixed height');
 check(vegasHtml.indexOf('#ticker{')>=0 && vegasHtml.indexOf('height:38px')>=0, 'table talk log keeps a fixed height');
 check(vegasUi.indexOf('function bannerText')>=0 && vegasUi.indexOf('Split')>=0, 'result banner uses a short whole-dollar line');
 check(vegasUi.indexOf('preventScroll:true')>=0, 'focus calls do not scroll the page');
