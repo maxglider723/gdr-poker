@@ -1,0 +1,175 @@
+/* Browser check: a full Vegas hand must not shift the header, table, or buttons. */
+'use strict';
+var fs=require('fs');
+var path=require('path');
+var http=require('http');
+var child=require('child_process');
+
+function loadPuppeteer(){
+  try{ return require('puppeteer-core'); }catch(e){}
+  try{ return require('/tmp/gdr-pw/node_modules/puppeteer-core'); }catch(e2){}
+  return null;
+}
+
+function chromePath(){
+  var candidates=['/usr/bin/google-chrome','/usr/bin/chromium','/usr/bin/chromium-browser'];
+  for(var i=0;i<candidates.length;i++) if(fs.existsSync(candidates[i])) return candidates[i];
+  return null;
+}
+
+function serve(root){
+  return new Promise(function(resolve, reject){
+    var server=http.createServer(function(req, res){
+      var url=decodeURIComponent((req.url||'/').split('?')[0]);
+      if(url.endsWith('/')) url+='index.html';
+      var file=path.normalize(path.join(root, url));
+      if(file.indexOf(root)!==0){ res.writeHead(403); res.end(); return; }
+      fs.readFile(file, function(err, data){
+        if(err){ res.writeHead(404); res.end('missing'); return; }
+        var ext=path.extname(file);
+        var type=ext==='.html'?'text/html':ext==='.js'?'text/javascript':ext==='.webmanifest'?'application/manifest+json':'application/octet-stream';
+        res.writeHead(200, {'Content-Type':type});
+        res.end(data);
+      });
+    });
+    server.listen(0, '127.0.0.1', function(){
+      resolve({server:server, port:server.address().port});
+    });
+    server.on('error', reject);
+  });
+}
+
+function rect(box){
+  return box ? {t:Math.round(box.top), l:Math.round(box.left), w:Math.round(box.width), h:Math.round(box.height)} : null;
+}
+
+async function sample(page){
+  return page.evaluate(function(){
+    function box(sel){
+      var el=document.querySelector(sel);
+      if(!el) return null;
+      var r=el.getBoundingClientRect();
+      return {top:r.top, left:r.left, width:r.width, height:r.height};
+    }
+    return {
+      header: box('#play header'),
+      table: box('#tableWrap'),
+      controls: box('#controls'),
+      ticker: box('#ticker'),
+      prompt: box('#prompt'),
+      scrollY: window.scrollY||document.documentElement.scrollTop||0,
+      playScroll: (document.getElementById('play')||{}).scrollTop||0
+    };
+  });
+}
+
+function same(a, b, label){
+  if(!a||!b) return label+' missing';
+  var keys=['t','l','w','h'];
+  for(var i=0;i<keys.length;i++){
+    if(Math.abs(a[keys[i]]-b[keys[i]])>1) return label+' moved '+keys[i]+' '+a[keys[i]]+' -> '+b[keys[i]];
+  }
+  return '';
+}
+
+async function step(page){
+  return page.evaluate(function(){
+    var cont=document.getElementById('btnContinue');
+    if(cont){ cont.click(); return 'continue'; }
+    var next=document.getElementById('btnNext');
+    if(next){ next.click(); return 'next'; }
+    var buttons=[].slice.call(document.querySelectorAll('#controls [data-act]'));
+    var call=buttons.filter(function(b){ var a=b.getAttribute('data-act'); return (a==='call'||a==='check') && !b.disabled; })[0];
+    if(call){ call.click(); return 'call'; }
+    return 'wait';
+  });
+}
+
+async function runViewport(browser, base, width, height){
+  var page=await browser.newPage();
+  await page.setViewport({width:width, height:height, deviceScaleFactor:2, isMobile:true, hasTouch:true});
+  await page.evaluateOnNewDocument(function(){
+    window.__cls=0;
+    try{
+      new PerformanceObserver(function(list){
+        list.getEntries().forEach(function(e){ if(!e.hadRecentInput) window.__cls+=e.value; });
+      }).observe({type:'layout-shift', buffered:true});
+    }catch(err){}
+  });
+  await page.goto(base+'/vegas/', {waitUntil:'networkidle0'});
+  await page.evaluate(function(){ localStorage.clear(); });
+  await page.reload({waitUntil:'networkidle0'});
+  await page.evaluate(function(){ window.__cls=0; });
+  await page.click('#btnStart');
+  await page.waitForSelector('#tableWrap .seat');
+  await new Promise(function(r){ setTimeout(r, 80); });
+  var first=await sample(page);
+  var locked={
+    header:rect(first.header),
+    table:rect(first.table),
+    controls:rect(first.controls),
+    ticker:rect(first.ticker),
+    prompt:rect(first.prompt)
+  };
+  var startHand=await page.evaluate(function(){ return (document.getElementById('meta')||{}).innerText||''; });
+  var sawResult=false, guard=0, problem='';
+  while(guard++<80){
+    await new Promise(function(r){ setTimeout(r, 70); });
+    var now=await sample(page);
+    problem=same(locked.header, rect(now.header), width+' header')
+      || same(locked.table, rect(now.table), width+' table')
+      || same(locked.controls, rect(now.controls), width+' controls')
+      || same(locked.ticker, rect(now.ticker), width+' ticker')
+      || same(locked.prompt, rect(now.prompt), width+' prompt');
+    if(now.scrollY||now.playScroll) problem=width+' page scrolled';
+    if(problem) break;
+    var st=await page.evaluate(function(){
+      var pot=document.getElementById('potBox');
+      return {
+        result:!!(pot && pot.classList.contains('result')),
+        next:!!document.getElementById('btnNext'),
+        cont:!!document.getElementById('btnContinue'),
+        hand:(document.getElementById('meta')||{}).innerText||''
+      };
+    });
+    if(st.result || st.next || st.cont) sawResult=true;
+    if(sawResult && (st.next || st.cont || st.result) && guard>8) break;
+    if(!st.cont && !st.next) await step(page);
+    else if(st.cont && !sawResult) await step(page);
+  }
+  var cls=await page.evaluate(function(){ return window.__cls||0; });
+  await page.close();
+  return {problem:problem, cls:cls, sawResult:sawResult, startHand:startHand, locked:locked};
+}
+
+async function main(){
+  var puppeteer=loadPuppeteer();
+  var chrome=chromePath();
+  if(!puppeteer || !chrome){
+    console.error('FAIL: layout test needs Chrome and puppeteer-core');
+    process.exit(1);
+  }
+  var root=path.join(__dirname, '..');
+  var hosted=await serve(root);
+  var browser=await puppeteer.launch({executablePath:chrome, headless:'new', args:['--no-sandbox','--disable-gpu']});
+  var fail=0;
+  try{
+    var views=[[390,844],[375,667]];
+    for(var i=0;i<views.length;i++){
+      var out=await runViewport(browser, 'http://127.0.0.1:'+hosted.port, views[i][0], views[i][1]);
+      if(out.problem){ fail++; console.error('FAIL: '+out.problem); }
+      if(!out.sawResult){ fail++; console.error('FAIL: '+views[i][0]+' hand never reached a result'); }
+      if(out.cls>0.01){ fail++; console.error('FAIL: '+views[i][0]+' CLS '+out.cls); }
+      else console.log(views[i][0]+'x'+views[i][1]+' CLS '+out.cls.toFixed(4)+' frame locked');
+    }
+  } finally {
+    await browser.close();
+    hosted.server.close();
+  }
+  if(fail) process.exit(1);
+}
+
+main().catch(function(err){
+  console.error(err && err.stack || err);
+  process.exit(1);
+});
