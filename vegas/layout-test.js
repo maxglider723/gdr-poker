@@ -148,7 +148,8 @@ function overlapScript(){
       }
     }
     var seats=[].map.call(wrap.querySelectorAll('.seat'), function(el){
-      var r=el.getBoundingClientRect();
+      var plate=el.querySelector('.plate')||el;
+      var r=plate.getBoundingClientRect();
       return {pos:(el.querySelector('.pos')||{}).textContent.trim(), x:r.left+r.width/2, y:r.top+r.height/2};
     });
     var labels=seats.map(function(s){ return s.pos; }).filter(Boolean);
@@ -172,6 +173,17 @@ function overlapScript(){
         }
       }
     }
+    var centers=seats.map(function(s){ return s; });
+    var gaps=[], gi;
+    var orderedGap=centers.slice().sort(function(a, b){
+      return Math.atan2(a.y-cy, a.x-cx)-Math.atan2(b.y-cy, b.x-cx);
+    });
+    for(gi=0;gi<orderedGap.length;gi++){
+      var ga=orderedGap[gi], gb=orderedGap[(gi+1)%orderedGap.length];
+      gaps.push(Math.hypot(gb.x-ga.x, gb.y-ga.y));
+    }
+    var minGap=Math.min.apply(null, gaps), maxGap=Math.max.apply(null, gaps);
+    if(minGap>0 && maxGap>minGap*1.6) return 'seat spacing '+Math.round(maxGap)+'/'+Math.round(minGap);
     var felt=document.getElementById('felt');
     var board=document.getElementById('board');
     var pot=document.getElementById('potBox');
