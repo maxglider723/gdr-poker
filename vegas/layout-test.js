@@ -139,11 +139,30 @@ function overlapScript(){
         if(hit(items[i].r, items[j].r)) return items[i].name+' overlaps '+items[j].name;
       }
     }
-    var labels=[].map.call(wrap.querySelectorAll('.seat .pos'), function(el){ return el.textContent.trim(); }).filter(Boolean);
+    var seats=[].map.call(wrap.querySelectorAll('.seat'), function(el){
+      var r=el.getBoundingClientRect();
+      return {pos:(el.querySelector('.pos')||{}).textContent.trim(), x:r.left+r.width/2, y:r.top+r.height/2};
+    });
+    var labels=seats.map(function(s){ return s.pos; }).filter(Boolean);
     var seen={};
     for(i=0;i<labels.length;i++){
       if(seen[labels[i]]) return 'duplicate position '+labels[i];
       seen[labels[i]]=1;
+    }
+    var cx=box.l+box.w/2, cy=box.t+box.h/2;
+    var ordered=seats.slice().sort(function(a, b){
+      return Math.atan2(a.y-cy, a.x-cx)-Math.atan2(b.y-cy, b.x-cx);
+    });
+    var bb=ordered.findIndex(function(s){ return s.pos==='BB'; });
+    if(bb>=0){
+      var expect=labels.length>=10
+        ? ['BB','UTG','UTG1','UTG2','MP','LJ','HJ','CO','BTN','SB']
+        : ['BB','UTG','UTG1','MP','LJ','HJ','CO','BTN','SB'];
+      if(labels.length===expect.length){
+        for(i=0;i<expect.length;i++){
+          if(ordered[(bb+i)%ordered.length].pos!==expect[i]) return 'seat order '+ordered.map(function(s){ return s.pos; }).join(',');
+        }
+      }
     }
     var felt=document.getElementById('felt');
     var board=document.getElementById('board');
@@ -248,8 +267,10 @@ async function runViewport(browser, base, width, height, seats){
         }
         var cont=document.getElementById('btnContinue')||document.getElementById('btnNext');
         if(cont){
-          var gap=window.innerHeight-cont.getBoundingClientRect().bottom;
-          if(gap>48) return 'empty space below controls '+Math.round(gap);
+          var log=document.getElementById('ticker');
+          var prompt=document.getElementById('prompt');
+          var above=prompt && prompt.getBoundingClientRect().height>0 ? prompt : log;
+          if(above && cont.getBoundingClientRect().top-above.getBoundingClientRect().bottom>28) return 'gap between log and Continue';
         }
         var meta=document.getElementById('meta');
         var header=document.querySelector('#play header');

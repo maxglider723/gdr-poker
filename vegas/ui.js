@@ -116,11 +116,11 @@ function seatCenters(n, W, H, sizes){
   out[0]={x:W/2, y:heroY};
   var leftIdx, topIdx, rightIdx;
   if(n>=10 && (H<520 || W<400)){
-    leftIdx=[2,1]; topIdx=[3,4,5,6,7]; rightIdx=[9,8];
+    leftIdx=[2,1]; topIdx=[3,4,5,6,7]; rightIdx=[8,9];
   } else if(n>=10){
     leftIdx=[3,2,1]; topIdx=[4,5,6]; rightIdx=[7,8,9];
   } else {
-    leftIdx=[2,1]; topIdx=[3,4,5,6]; rightIdx=[8,7];
+    leftIdx=[2,1]; topIdx=[3,4,5,6]; rightIdx=[7,8];
   }
   var count=topIdx.length;
   var left=sw/2+pad, right=W-sw/2-pad;
