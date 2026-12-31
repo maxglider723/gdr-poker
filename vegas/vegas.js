@@ -21,30 +21,56 @@ var ROOMS={
   custom:{id:'custom', label:'Custom', rakePct:10, rakeCap:500, drop:false, dropAmt:200}
 };
 
-var CAST={
+var PERSONA={
+  tourist:'Loose and curious. Calls to see the next card.',
+  ces:'CES badge still on. Here between booths and happy to limp.',
+  local:'Tight local. Big raises usually mean a real hand.',
+  solid:'Solid regular. Picks spots and folds the rest.',
+  maniac:'Raises light, talks loud, and dares a call.',
+  drunk:'A drink or two in. Calls too much and orders another.'
+};
+var NAMES={
+  m:['Dave','Tony','Luis','Omar','Pete','Hank','Marco','Ray','Vince','Jon','Chris','Ned','Andre','Phil','Marcus','Diego','Owen','Brett','Calvin','Hugh','Leon','Nate','Paul','Seth','Troy','Wes'],
+  f:['Maria','Jen','Ava','Priya','Nina','Sofia','Kate','Lena','Rosa','Amy','Beth','June','Tasha','Elle','Chloe','Dana','Elena','Faith','Gina','Holly','Iris','Jade','Kara','Lucia','Paige','Quinn']
+};
+var NICKS={
+  m:['Shades','Snap','Boomer','Slim','Ace','Rio','Chip','Lucky','Vegas','Duke','Rex','Tex'],
+  f:['Sunny','Dot','Lux','Mimi','Sky','Fizz','Pepper','Nova','Ruby','Goldie','Dice','Charm']
+};
+var TYPE_TALK={
+  ces:[
+    'Anyone else just come off a keynote?',
+    'These chairs beat the booth stools.',
+    'Is the buffet still open?',
+    'My badge is still on. Force of habit.'
+  ],
   tourist:[
-    {nick:'Badge', persona:'CES lanyard still on, here between booths.'},
-    {nick:'Booth', persona:'Talks floor traffic and free espresso.'},
-    {nick:'Lanyard', persona:'Asks if the cocktail server takes cards.'},
-    {nick:'Expo', persona:'On a badge break, playing any two cards.'},
-    {nick:'Visitor', persona:'First Strip cash game, calls to see flops.'},
-    {nick:'Weekender', persona:'Tourist stack, happy to limp along.'},
-    {nick:'Hall C', persona:'Came from the convention floor, still wired.'},
-    {nick:'Swag', persona:'Pockets full of booth pens, loose calls.'}
+    'First trip to the Strip this year.',
+    'Let it ride.',
+    'I should have stayed at the buffet.',
+    'Good lights in here.'
   ],
   local:[
-    {nick:'Regular', persona:'Older local. Quiet until a real hand.'},
-    {nick:'Nightowl', persona:'Graveyard regular. Big raises mean it.'},
-    {nick:'Coffee', persona:'Morning local. Tight, patient, value only.'},
-    {nick:'Early', persona:'Been in this chair since breakfast.'}
+    'Long night. I live ten minutes from here.',
+    'Keep it moving. I have work tomorrow.',
+    'Locals know this room.'
   ],
   solid:[
-    {nick:'Steady', persona:'Solid regular. Opens a normal range.'},
-    {nick:'Rail', persona:'Watches the room, picks spots.'}
+    'Dealer change soon.',
+    'I will take the same coffee.',
+    'Nice and steady.'
   ],
   maniac:[
-    {nick:'Splash', persona:'Fires chips, talks the whole orbit.'},
-    {nick:'Cannon', persona:'Raises light and dares a call.'}
+    'Come on, somebody look me up.',
+    'I came here to play.',
+    'Let us make this interesting.'
+  ],
+  drunk:[
+    'This cocktail is doing the thinking.',
+    'I am good. Maybe one more.',
+    'Dealer, you are a genius. Or the lights are.',
+    'Another round, same as the last one.',
+    'Woo, deal me in again.'
   ]
 };
 
@@ -54,7 +80,8 @@ var TALK={
     'Dealer: action on the button side.',
     'Dealer: check is good.',
     'Dealer: time, please.',
-    'Dealer: pot is right.'
+    'Dealer: pot is right.',
+    'Dealer: one player at a time.'
   ],
   floor:[
     'Floor: table stays at nine unless we seat a ten.',
@@ -66,16 +93,6 @@ var TALK={
     'Cocktail: coffee, soda, water?',
     'Cocktail: same as last orbit?',
     'Cocktail: I can swing back after this hand.'
-  ],
-  table:[
-    'Badge: anyone else just come off a keynote?',
-    'Booth: my feet are done after Hall C.',
-    'Regular: long night on the Strip.',
-    'Splash: let it ride.',
-    'Steady: dealer change soon.',
-    'Expo: these chairs beat the booth stools.',
-    'Lanyard: is the buffet still open?',
-    'Nightowl: keep the game moving.'
   ]
 };
 
@@ -108,38 +125,91 @@ function roomOf(id, customDrop, customTip){
 }
 
 function mixTypes(nOpp, rng){
-  var maniac=rng()<0.62?1:0;
-  if(nOpp>=9&&rng()<0.28) maniac=2;
-  var solids=1+(rng()<0.55?1:0);
-  var locals=2+(rng()<0.5?1:0);
-  var tourists=nOpp-maniac-solids-locals;
-  while(tourists<3 && locals>1){ locals--; tourists++; }
-  while(tourists<3 && solids>1){ solids--; tourists++; }
-  var types=[], i;
-  for(i=0;i<tourists;i++) types.push('tourist');
+  nOpp=Math.max(1, nOpp||8);
+  rng();
+  var drunks=rng()<0.28?2:1;
+  var maniac=rng()<0.36?1:0;
+  var solids=rng()<0.45?2:1;
+  var locals=1+Math.floor(rng()*3);
+  var loose=nOpp-drunks-maniac-solids-locals;
+  if(nOpp>=8){
+    while(loose<3 && locals>1){ locals--; loose++; }
+    while(loose<3 && solids>1){ solids--; loose++; }
+    while(loose<3 && maniac>0){ maniac--; loose++; }
+    while(loose<3 && drunks>1){ drunks--; loose++; }
+    while(loose>5 && locals<3){ locals++; loose--; }
+    while(loose>5 && solids<2){ solids++; loose--; }
+    while(loose>5 && !maniac){ maniac=1; loose--; }
+    if(locals<1){ locals=1; loose--; }
+    if(solids<1){ solids=1; loose--; }
+    if(drunks<1){ drunks=1; loose--; }
+  }
+  var types=[], i, ces=Math.ceil(Math.max(0, loose)/2);
+  for(i=0;i<loose;i++) types.push(i<ces?'ces':'tourist');
+  for(i=0;i<drunks;i++) types.push('drunk');
   for(i=0;i<locals;i++) types.push('local');
   for(i=0;i<solids;i++) types.push('solid');
   for(i=0;i<maniac;i++) types.push('maniac');
-  while(types.length<nOpp) types.push('tourist');
+  while(types.length<nOpp) types.push(types.length%2?'tourist':'ces');
   while(types.length>nOpp) types.pop();
   return shuffle(types, rng);
 }
-function drawCast(nOpp, rng){
+function pronouns(gender){
+  if(gender==='f') return {subj:'she', obj:'her', poss:'her', Subj:'She', Poss:'Her'};
+  return {subj:'he', obj:'him', poss:'his', Subj:'He', Poss:'His'};
+}
+function nameFitsGender(name, gender){
+  return (NAMES[gender]||[]).concat(NICKS[gender]||[]).indexOf(name)>=0;
+}
+function pickName(gender, used, rng){
+  var pool=NAMES[gender].concat(NICKS[gender]).filter(function(n){ return !used[n]; });
+  if(!pool.length){
+    var extra=2, base=NAMES[gender][0], nick=base;
+    while(used[nick]){ nick=base+' '+extra; extra++; }
+    return nick;
+  }
+  return pool[Math.floor(rng()*pool.length)];
+}
+function pickPerson(type, used, rng, gender){
+  gender=gender|| (rng()<0.5?'f':'m');
+  var name=pickName(gender, used, rng);
+  return {nick:name, name:name, persona:PERSONA[type]||PERSONA.tourist, type:type, gender:gender};
+}
+function genderPlan(n, rng){
+  var genders=[], i, women=Math.floor(n/2);
+  if(n>=4 && women<2) women=2;
+  if(n>=4 && n-women<2) women=n-2;
+  for(i=0;i<n;i++) genders.push(i<women?'f':'m');
+  return shuffle(genders, rng);
+}
+function drawCast(nOpp, rng, used){
+  used=used||{};
   var types=mixTypes(nOpp, rng);
-  var used={}, seats=[], i, pool, person, guard;
+  var genders=genderPlan(nOpp, rng);
+  var seats=[], i, person;
   for(i=0;i<types.length;i++){
-    pool=CAST[types[i]].slice();
-    shuffle(pool, rng);
-    person=null; guard=0;
-    while(guard++<20){
-      person=pool[guard%pool.length];
-      if(!used[person.nick]) break;
-    }
-    if(used[person.nick]) person={nick:person.nick+' '+(i+1), persona:person.persona};
+    person=pickPerson(types[i], used, rng, genders[i]);
     used[person.nick]=1;
-    seats.push({name:person.nick, nick:person.nick, persona:person.persona, type:types[i]});
+    seats.push(person);
   }
   return seats;
+}
+function refillType(S, rng){
+  var counts={tourist:0, ces:0, local:0, solid:0, maniac:0, drunk:0};
+  S.table.players.forEach(function(p){
+    if(p.name==='Max'||p.stack<=0) return;
+    var seat=S.seats.filter(function(s){ return s.name===p.name; })[0];
+    if(seat&&counts[seat.type]!=null) counts[seat.type]++;
+  });
+  var loose=(counts.tourist||0)+(counts.ces||0);
+  if(counts.drunk<1) return 'drunk';
+  if(loose<3) return rng()<0.5?'ces':'tourist';
+  if(counts.local<1) return 'local';
+  if(counts.solid<1) return 'solid';
+  if(counts.drunk<2 && rng()<0.22) return 'drunk';
+  if(counts.maniac<1 && rng()<0.3) return 'maniac';
+  if(loose<5) return rng()<0.5?'ces':'tourist';
+  return rng()<0.5?'local':'solid';
 }
 
 function isolationBb(spot, limpers){
@@ -233,15 +303,42 @@ function typesMap(S){
 }
 function hero(st){ return st.players.filter(function(p){ return p.name==='Max'; })[0]; }
 
+function rememberTalk(S, line){
+  if(!line) return;
+  S.talk.push(line);
+  if(!S.talkAll) S.talkAll=[];
+  S.talkAll.push(line);
+  if(S.talk.length>8) S.talk=S.talk.slice(-8);
+}
 function chatter(S, st, rng){
   var line=null, roll=rng();
-  if(st.phase==='done'&&st.result&&st.result.pot>=BIG_POT) line='Dealer: nice pot. Chips stay in the rail.';
-  else if(roll<0.22) line=pick(TALK.dealer, rng);
-  else if(roll<0.34) line=pick(TALK.floor, rng);
-  else if(roll<0.46) line=pick(TALK.cocktail, rng);
-  else if(roll<0.72) line=pick(TALK.table, rng);
-  if(line) S.talk.push(line);
-  if(S.talk.length>8) S.talk=S.talk.slice(-8);
+  var seated=S.seats.filter(function(p){ return p.name!=='Max'; });
+  var drunks=seated.filter(function(p){ return p.type==='drunk'; });
+  if(st.phase==='done'&&st.result&&st.result.pot>=BIG_POT){
+    if(drunks.length&&rng()<0.55){
+      var cheer=drunks[Math.floor(rng()*drunks.length)];
+      line=cheer.name+': lets go, what a pot. Another round.';
+    } else line='Dealer: nice pot. Chips stay in the rail.';
+  }
+  else if(drunks.length&&roll<0.2){
+    var drunk=drunks[Math.floor(rng()*drunks.length)];
+    var dpr=pronouns(drunk.gender);
+    line=drunk.name+': I call. Wait, is it my turn? Dealer: not yet. '+dpr.Subj+' laughs and waits.';
+  }
+  else if(seated.length&&roll<0.32){
+    var who=seated[Math.floor(rng()*seated.length)];
+    var wpr=pronouns(who.gender);
+    if(rng()<0.55){
+      var bits=TYPE_TALK[who.type]||TYPE_TALK.tourist;
+      line=who.name+': '+pick(bits, rng);
+    } else {
+      line=who.name+' taps the felt. '+wpr.Subj+' is watching the next orbit.';
+    }
+  }
+  else if(roll<0.4) line=pick(TALK.dealer, rng);
+  else if(roll<0.5) line=pick(TALK.floor, rng);
+  else if(roll<0.6) line=pick(TALK.cocktail, rng);
+  rememberTalk(S, line);
 }
 
 function runUntil(S, st, rng, stop){
@@ -276,28 +373,53 @@ function runUntil(S, st, rng, stop){
   return st.phase==='done'?'done':'stuck';
 }
 
+function usedNames(S){
+  var used={Max:1};
+  (S.seenOpponents||[]).forEach(function(o){ used[o.name]=1; });
+  if(S.table&&S.table.players) S.table.players.forEach(function(q){ used[q.name]=1; });
+  (S.seats||[]).forEach(function(s){ used[s.name]=1; });
+  return used;
+}
 function refillOpponents(S, st, rng){
-  var i, p, fresh, used={};
-  st.players.forEach(function(q){ used[q.name]=1; });
+  var i, p, fresh, used=usedNames(S);
   for(i=0;i<st.players.length;i++){
     p=st.players[i];
     if(p.name==='Max'||p.stack>0) continue;
     var old=p.name;
-    fresh=drawCast(1, rng)[0];
-    var guard=0;
-    while(used[fresh.name]&&guard++<12) fresh=drawCast(1, rng)[0];
-    used[fresh.name]=1;
+    var oldSeat=seatOf(S, old);
+    var women=S.table.players.filter(function(q){ var s=seatOf(S, q.name); return q.name!=='Max'&&q.stack>0&&s&&s.gender==='f'; }).length;
+    var men=S.table.players.filter(function(q){ var s=seatOf(S, q.name); return q.name!=='Max'&&q.stack>0&&s&&s.gender==='m'; }).length;
+    var gender=women<men?'f':men<women?'m':(rng()<0.5?'f':'m');
+    fresh=pickPerson(refillType(S, rng), used, rng, gender);
+    used[fresh.nick]=1;
+    fresh.name=fresh.nick;
     p.name=fresh.name; p.stack=S.buyin; p.out=false;
     S.refillTotal=(S.refillTotal||0)+S.buyin;
     S.seats=S.seats.filter(function(s){ return s.name!==old; });
-    S.seats.push({name:fresh.name, nick:fresh.nick, persona:fresh.persona, type:fresh.type, stack:S.buyin});
-    S.log.push(old+' racks up. '+fresh.nick+' sits down with '+money(S.buyin)+'.');
+    S.seats.push({name:fresh.name, nick:fresh.nick, persona:fresh.persona, type:fresh.type, gender:fresh.gender, stack:S.buyin});
+    noteOpponent(S, fresh, i);
+    var left=oldSeat?pronouns(oldSeat.gender):null;
+    S.log.push(old+' racks up'+(left?('. '+left.Subj+' is done for now'):'')+'. '+fresh.nick+' sits down with '+money(S.buyin)+'.');
   }
 }
 
+function seatOf(S, name){
+  for(var i=0;i<S.seats.length;i++) if(S.seats[i].name===name) return S.seats[i];
+  return null;
+}
+function noteOpponent(S, person, seat){
+  if(!S.seenOpponents) S.seenOpponents=[];
+  if(S.seenOpponents.some(function(o){ return o.name===person.name; })) return;
+  S.seenOpponents.push({seat:seat, name:person.name, type:person.type, gender:person.gender, persona:person.persona});
+}
+function holeStrings(S, p){
+  if(S.dealtHoles && S.dealtHoles[p.name]) return S.dealtHoles[p.name].slice();
+  return (p.hole||[]).map(E.cardStr);
+}
 function recordHistory(S, st, econ){
   var players=st.players.map(function(p){
-    return {name:p.name, stack:p.stack, startStack:p.startStack, hole:p.hole.slice(), inHand:!!p.inHand};
+    var seat=seatOf(S, p.name)||{};
+    return {name:p.name, stack:p.stack, startStack:p.startStack, hole:holeStrings(S, p), inHand:!!p.inHand, seat:p.i, type:p.name==='Max'?'hero':(seat.type||null), gender:p.name==='Max'?null:(seat.gender||null)};
   });
   if(!players.length||players[0].name!=='Max') throw new Error('Max must sit first for the review export');
   S.history.push({
@@ -381,6 +503,8 @@ function openHand(S, rng){
     S.status='complete'; S.complete=true; S.reason='table-broke';
     return S;
   }
+  S.dealtHoles={};
+  st.players.forEach(function(p){ S.dealtHoles[p.name]=(p.hole||[]).map(E.cardStr); });
   S.celebrate=false;
   chatter(S, st, rng);
   var stop=function(s){ return s.phase==='betting'&&s.players[s.toAct]&&s.players[s.toAct].name==='Max'; };
@@ -406,7 +530,7 @@ function createSession(opts){
   buyin=Math.round(buyin/100)*100;
   var hands=opts.handLimit||DEFAULT_HANDS;
   var room=roomOf(opts.room||'venetian', opts.customDrop, opts.tip);
-  var cast=drawCast(seatsN-1, rng);
+  var cast=drawCast(seatsN-1, rng, {Max:1});
   var entries=[{name:'Max', stack:buyin}].concat(cast.map(function(c){ return {name:c.name, stack:buyin}; }));
   var st=E.newTable(entries, sb, bb);
   st.button=Math.floor(rng()*entries.length);
@@ -419,15 +543,17 @@ function createSession(opts){
     stakes:bb===300?'$1/$3':'$1/$2',
     sb:sb, bb:bb, buyin:buyin, handLimit:hands, seatsN:seatsN,
     room:room, tip:!!opts.tip,
-    seats:[{name:'Max', nick:'Max', persona:'Hero', type:'hero'}].concat(cast),
+    seats:[{name:'Max', nick:'Max', persona:'Hero', type:'hero', gender:null}].concat(cast),
+    seenOpponents:[],
     table:st,
     history:[], decisions:[], decisionSnapshots:[], pendingSnapshot:null,
     status:'hero', complete:false, reason:null,
     rakeTotal:0, dropTotal:0, tipTotal:0, maxRakeTotal:0, maxDropTotal:0, rebuys:0, refillTotal:0, moneyIn:buyin,
-    talk:[], log:[], stuck:false, celebrate:false, lastEcon:null, lastSentence:'',
+    talk:[], talkAll:[], log:[], stuck:false, celebrate:false, lastEcon:null, lastSentence:'',
     created:Date.now(), chipsOnTable:seatsN*buyin
   };
   S.room.tip=!!opts.tip;
+  cast.forEach(function(c, idx){ noteOpponent(S, c, idx+1); });
   S.log.push(S.stakes+' · '+money(buyin)+' buy-in · '+seatsN+'-handed · '+hands+' hands.');
   S.log.push(room.label+(room.drop?' · $2 jackpot drop':' · no drop')+(S.room.tip?' · $1 tip on wins':''));
   openHand(S, rng);
@@ -650,7 +776,7 @@ function buildExport(S){
       board:h.board.slice(),
       hh:h.hh.slice(),
       players:h.players.map(function(p){
-        return {name:p.name, stack:cents(p.stack), startStack:cents(p.startStack), hole:(p.hole||[]).slice()};
+        return {name:p.name, stack:cents(p.stack), startStack:cents(p.startStack), hole:(p.hole||[]).map(function(c){ return typeof c==='number'?E.cardStr(c):c; }), seat:p.seat, type:p.type||null, gender:p.gender||null};
       }),
       vegas:h.vegas,
       sentence:h.sentence||null
@@ -728,7 +854,7 @@ function buildExport(S){
       jackpotDrop:!!S.room.drop,
       dealerTip:!!S.room.tip,
       sessionLabel:S.session,
-      opponents:S.seats.filter(function(p){ return p.name!=='Max'; }).map(function(p){ return {name:p.name, type:p.type, persona:p.persona}; })
+      opponents:(S.seenOpponents||[]).slice()
     }
   };
 }
@@ -764,9 +890,9 @@ function playOut(S, rng, heroDecide){
 var api={
   EXPORT_SCHEMA:EXPORT_SCHEMA, DEFAULT_HANDS:DEFAULT_HANDS,
   DEFAULT_BUYIN:DEFAULT_BUYIN, MIN_BUYIN:MIN_BUYIN, MAX_BUYIN:MAX_BUYIN,
-  RAKE_CAP:RAKE_CAP, DROP_AMT:DROP_AMT, TIP_AMT:TIP_AMT, BIG_POT:BIG_POT, ROOMS:ROOMS, CAST:CAST,
+  RAKE_CAP:RAKE_CAP, DROP_AMT:DROP_AMT, TIP_AMT:TIP_AMT, BIG_POT:BIG_POT, ROOMS:ROOMS, NAMES:NAMES, NICKS:NICKS,
   makeRng:makeRng, restoreRng:restoreRng, pad3:pad3, money:money, roomOf:roomOf,
-  mixTypes:mixTypes, drawCast:drawCast,
+  mixTypes:mixTypes, drawCast:drawCast, pronouns:pronouns, nameFitsGender:nameFitsGender,
   isolationBb:isolationBb, squeezeMultiple:squeezeMultiple, threeBetMultiple:threeBetMultiple,
   rakeOn:rakeOn, dropOn:dropOn, quickSizes:quickSizes, widget:widget,
   createSession:createSession, heroAct:heroAct, nextHand:nextHand, rebuy:rebuy, cashOut:cashOut,
