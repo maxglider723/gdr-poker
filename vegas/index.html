@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>GDR Vegas</title>
+<link rel="manifest" href="./manifest.webmanifest">
+<meta name="theme-color" content="#120814">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="GDR Vegas">
+<meta name="format-detection" content="telephone=no">
+<link rel="apple-touch-icon" sizes="180x180" href="../icons/apple-touch-icon.png">
+<link rel="icon" type="image/png" sizes="192x192" href="../icons/icon-192.png">
+<meta name="description" content="Vegas cash-game practice: $1/$2 or $1/$3, rake, and a 36-hand session.">
+<style>
+:root{--bg:#120814;--felt1:#1f8a4a;--felt2:#0d4a28;--rail:#5a3214;--gold:#ffd56a;--neon:#ff4fd8;--neon2:#4de2ff;--up:#4ade80;--down:#f87171;--txt:#f6eef8;--mut:#c3b0c8;--panel:#1b1020;--btn:#2a1830;--btn2:#3a2244;--danger:#c62828;--agg:#ff9a2e}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:radial-gradient(1200px 500px at 50% -10%,#3a1450,var(--bg) 55%);color:var(--txt);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;-webkit-text-size-adjust:100%;overscroll-behavior:none}
+button,input,select{font:inherit;color:inherit;touch-action:manipulation}
+button{cursor:pointer}
+a{color:var(--gold);font-weight:800;text-decoration:none}
+#app{height:100vh;height:100dvh;max-width:1100px;margin:0 auto;display:flex;flex-direction:column;min-height:0;
+  padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+.screen{flex:1;min-height:0;overflow:auto;-webkit-overflow-scrolling:touch}
+.hidden{display:none !important}
+h1.neon{font-size:34px;margin:0;letter-spacing:1px;text-align:center;color:#fff;text-shadow:0 0 8px var(--neon),0 0 18px #ff4fd8aa,0 0 2px #fff}
+h1.neon span{color:var(--neon2);text-shadow:0 0 8px var(--neon2),0 0 16px #4de2ffaa}
+.mut{color:var(--mut)}
+#start{display:flex;flex-direction:column;align-items:center;padding:18px 14px 28px;gap:10px;text-align:center}
+#start p{max-width:640px;margin:0;line-height:1.45}
+.skyline{width:min(640px,100%);height:42px;margin-top:4px;background:
+  linear-gradient(#0000 18px,#1a0c22 18px),
+  repeating-linear-gradient(90deg,#0000 0 10px,#2a1633 10px 18px,#0000 18px 28px,#3a1d44 28px 40px);
+  border-bottom:2px solid #ff4fd855;position:relative}
+.skyline:after{content:"";position:absolute;left:8%;right:8%;top:6px;height:4px;background:repeating-linear-gradient(90deg,var(--gold) 0 6px,#0000 6px 12px);opacity:.7;animation:marquee 2.4s linear infinite}
+@keyframes marquee{from{background-position:0 0}to{background-position:24px 0}}
+.facts,.setup{display:grid;grid-template-columns:1fr 1fr;gap:8px 12px;text-align:left;width:100%;max-width:640px;font-size:14px}
+.setup label,.setup .chk{background:var(--panel);border:1px solid #4a2a55;border-radius:10px;padding:8px 10px;display:flex;flex-direction:column;gap:4px}
+.setup .chk{flex-direction:row;align-items:center;gap:8px}
+.setup input[type=number],.setup select{height:40px;border-radius:8px;border:1px solid #5a3a66;background:#140c18;color:var(--txt);padding:0 8px;font-size:16px;font-weight:700}
+.tips{width:100%;max-width:640px;text-align:left;background:#1a1020;border:1px solid #6a3a22;border-radius:12px;padding:10px 12px;font-size:13px;line-height:1.45}
+.tips b{color:var(--gold)}
+.chips{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
+.chipdot{width:28px;height:28px;border-radius:50%;border:3px dashed rgba(255,255,255,.55);display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:800}
+.chipdot.w{background:#f4f4f4;color:#222}
+.chipdot.r{background:#d32f2f;color:#fff}
+.chipdot.g{background:#2e7d32;color:#fff}
+.chipdot.k{background:#1a1a1a;color:#fff;border-color:#888}
+.row{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;align-items:center}
+.hbtn,.abtn{min-height:44px;border-radius:12px;border:1px solid #5a3a66;background:var(--btn2);font-weight:700;padding:8px 12px}
+.hbtn.primary,.abtn.go{background:#1d5a37;border-color:#2c8a55}
+.abtn{min-height:48px;font-size:15px}
+.abtn.fold{background:#3a2a2a;border-color:#5a3a3a}
+.abtn.call{background:#1d5a37;border-color:#2c8a55}
+.abtn.bet{background:#24384a;border-color:#355a78}
+.abtn.danger{background:var(--danger);border-color:#ff6b6b;color:#fff}
+.abtn.next{width:100%;min-height:56px;font-size:18px;background:#1d5a37;border:2px solid var(--gold)}
+header{display:flex;align-items:center;gap:6px;padding:6px 8px;flex:0 0 auto}
+.brand{font-weight:900;white-space:nowrap;color:#fff;text-shadow:0 0 8px var(--neon)}
+.brand span{color:var(--neon2);text-shadow:0 0 8px var(--neon2)}
+#meta{flex:1;min-width:0;font-size:13px;line-height:1.25}
+#meta b{font-weight:800}
+#meta .sub{color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+header .hbtn{padding:0 10px;white-space:nowrap}
+#play{display:flex;flex-direction:column;min-height:0}
+#tableWrap{position:relative;flex:1 1 auto;min-height:0;margin:0 6px;overflow:hidden;--bw:42px;--hw:54px;--sw:100px}
+#felt{position:absolute;left:16%;right:16%;top:20%;bottom:24%;border-radius:50%;
+  background:radial-gradient(ellipse at 50% 42%,var(--felt1),#1a6e3b 46%,var(--felt2));
+  border:9px solid var(--rail);box-shadow:inset 0 0 40px rgba(0,0,0,.45),0 0 0 2px #2a1a0c,0 0 18px #ff4fd833}
+#feltLogo{position:absolute;left:50%;top:70%;transform:translate(-50%,-50%);color:rgba(255,255,255,.16);font-size:11px;font-weight:800;letter-spacing:1.5px;pointer-events:none;z-index:1}
+#board{position:absolute;left:50%;top:42%;transform:translate(-50%,-50%);display:flex;gap:4px;z-index:2}
+#potBox{position:absolute;left:50%;top:62%;transform:translate(-50%,-50%);z-index:3;background:rgba(0,0,0,.5);border-radius:14px;padding:3px 12px;font-weight:800;font-size:15px;text-align:center;white-space:nowrap}
+#potBox.result{white-space:normal;line-height:1.3;padding:6px 12px;border-radius:12px;background:rgba(8,16,11,.86);border:1.5px solid var(--gold);color:#fff3c4;width:max-content;max-width:70%}
+#potBox.result.noshow{border-color:#4b5d52;color:var(--txt);font-weight:600}
+#potBox.big{box-shadow:0 0 16px var(--gold);animation:pulse .8s ease 2}
+@keyframes pulse{50%{transform:translate(-50%,-50%) scale(1.06)}}
+.card{width:var(--cw,40px);height:calc(var(--cw,40px)*1.4);border-radius:calc(var(--cw,40px)*.13);background:linear-gradient(#fff,#eef0f2);color:#111;display:flex;flex-direction:column;align-items:center;justify-content:center;font-weight:800;line-height:1;box-shadow:0 2px 5px rgba(0,0,0,.45);flex:0 0 auto}
+.card .r{font-size:calc(var(--cw,40px)*.46);letter-spacing:-1px}
+.card .s{font-size:calc(var(--cw,40px)*.46);margin-top:1px}
+.card.red{color:#d11a2a}
+.card.back{background:repeating-linear-gradient(45deg,#8e1b2b 0 4px,#a8263a 4px 8px);border:2px solid #fff}
+.card.back *{display:none}
+.card.win{box-shadow:0 0 0 2px var(--gold),0 0 12px var(--gold)}
+.card.dim{filter:brightness(.55)}
+.slot{width:var(--bw);height:calc(var(--bw)*1.4);border-radius:5px;border:1px dashed rgba(255,255,255,.16)}
+#board .card{--cw:var(--bw)}
+.seat{position:absolute;left:0;top:0;width:var(--sw);display:flex;flex-direction:column;align-items:center;z-index:4}
+.seat .hole{position:relative;z-index:1;display:flex;justify-content:center;gap:2px;height:26px;margin-bottom:-6px}
+.seat .hole.mini .card{--cw:18px}
+.seat .hole.shown{height:40px;margin-bottom:-2px;z-index:3}
+.seat .hole.shown .card{--cw:28px}
+.seat .hole.empty{height:8px}
+.seat .plate{position:relative;z-index:2;width:100%;background:rgba(12,8,16,.92);border:1px solid #5a3a66;border-radius:11px;padding:3px 4px 5px;text-align:center}
+.seat .nm{font-size:13px;line-height:16px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.seat .pos{font-size:11px;font-weight:800;letter-spacing:.4px;color:#ffe9a8;line-height:14px;text-transform:uppercase}
+.seat .stk{display:block;font-size:13px;line-height:16px;font-weight:700;font-variant-numeric:tabular-nums}
+.seat .stk small{display:block;font-size:11px;line-height:13px;font-weight:700;color:#d7c4dc}
+.seat .tag{position:relative;z-index:3;margin-top:-8px;max-width:100%;height:18px;line-height:16px;padding:0 8px;border-radius:10px;font-size:12px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#e8f1ec;background:#22342a;border:1px solid #3d5a49}
+.seat .tag.agg{color:#111;background:var(--agg);border-color:#ffb066}
+.seat .tag.allin{color:#fff;background:#b3261e;border-color:#ff7b73}
+.seat .tag.win{color:#111;background:var(--gold);border-color:#fff3c4}
+.seat.folded{opacity:.38;filter:grayscale(.8)}
+.seat.active .plate{border-color:#4cff8e;box-shadow:0 0 0 2px #36e07a,0 0 14px 3px rgba(64,255,130,.45)}
+.seat.winner .plate{border-color:var(--gold);box-shadow:0 0 0 2px var(--gold),0 0 12px rgba(245,197,66,.45)}
+.seat.hero{width:auto;flex-direction:row;align-items:center;gap:6px;z-index:5}
+.seat.hero .hole{height:auto;margin:0;gap:4px}
+.seat.hero .hole .card{--cw:var(--hw)}
+.seat.hero .plate{width:auto;min-width:96px;max-width:168px;border-color:var(--gold);padding:5px 9px 6px;text-align:left}
+.seat.hero .hero-hand{font-size:13px;line-height:17px;font-weight:800;color:#ffe9a8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.seat.hero .meta{display:flex;align-items:center;gap:5px;margin-top:2px}
+.seat.hero .pos{display:inline-block;background:rgba(255,233,168,.13);border-radius:5px;padding:0 5px}
+.seat.hero .stk{display:inline;font-size:14px}
+.seat.hero .stk small{display:inline;margin-left:4px}
+.seat.hero .hero-col{display:flex;flex-direction:column;align-items:center;min-width:0}
+#tableWrap.tight .seat .hole.mini,#tableWrap.tight .seat .hole.empty{height:8px;margin-bottom:-4px;overflow:hidden}
+#tableWrap.tight .seat .hole.mini .card{display:none}
+#tableWrap.tight .seat .hole.shown{height:32px}
+#tableWrap.tight .seat.hero .hole .card{--cw:calc(var(--hw) - 6px)}
+.chip{position:absolute;transform:translate(-50%,-50%);z-index:3;display:flex;align-items:center;gap:4px;height:23px;font-size:13px;font-weight:800;background:rgba(0,0,0,.62);padding:0 8px 0 3px;border-radius:12px;white-space:nowrap;border:1px solid rgba(255,255,255,.12)}
+.chip i{width:15px;height:15px;border-radius:50%;display:inline-block;border:2px dashed rgba(255,255,255,.55)}
+.chip i.w{background:#f4f4f4}
+.chip i.r{background:#d32f2f}
+.chip i.g{background:#2e7d32}
+.chip i.k{background:#111}
+.chip.agg{background:var(--agg);color:#111;border-color:#ffb066}
+.dbtn{position:absolute;transform:translate(-50%,-50%);z-index:3;width:24px;height:24px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:radial-gradient(circle at 35% 30%,#fff,#e8e8e8 55%,#cfcfcf);color:#111;font-size:11px;font-weight:900;box-shadow:0 1px 4px #000,0 0 0 2px #f5c542;border:2px solid #bbb}
+#ticker{margin:4px 8px 0;background:var(--panel);border:1px solid #4a2a55;border-radius:10px;padding:6px 8px;font-size:13px;line-height:1.35;max-height:68px;overflow:auto;flex:0 0 auto}
+#prompt{padding:6px 10px 0;color:#e6d4ea;font-size:14px}
+#controls{padding:6px 8px 8px;display:flex;flex-direction:column;gap:6px;flex:0 0 auto}
+.quick{display:flex;flex-direction:column;gap:6px}
+.quick .abtn{width:100%;text-align:left;padding-left:12px}
+.abtn:disabled{opacity:.4}
+.acts{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.acts.one{grid-template-columns:1fr}
+.acts.three{grid-template-columns:1fr 1fr 1fr}
+.custom{display:flex;gap:6px}
+.custom input{flex:1;min-width:0;height:44px;border-radius:10px;border:1px solid #5a3a66;background:#140c18;color:var(--txt);padding:0 10px;font-size:16px;font-weight:700}
+.custom button{min-height:44px;padding:0 14px;border-radius:10px;border:1px solid #355a78;background:#24384a;font-weight:800}
+.err{color:var(--down);font-size:13px;padding:0 8px}
+#rebuyScreen,#endScreen{padding:18px 16px 28px;display:flex;flex-direction:column;align-items:center;gap:10px}
+.sheet{position:fixed;z-index:40;inset:0;background:var(--bg);display:flex;flex-direction:column;padding:calc(env(safe-area-inset-top) + 10px) 12px calc(env(safe-area-inset-bottom) + 12px);gap:8px}
+.sheet .body{flex:1;overflow:auto}
+textarea.export{width:100%;flex:1;min-height:140px;border-radius:10px;border:1px solid #5a3a66;background:#140c18;color:var(--txt);padding:8px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px}
+.ok{color:var(--gold);font-weight:800}
+.warn{color:#ffd27a;font-weight:700}
+.plist{display:flex;justify-content:space-between;gap:8px;background:var(--panel);border:1px solid #4a2a55;border-radius:10px;padding:8px 10px;text-align:left;width:100%;max-width:640px}
+@media (max-width:640px){
+  .facts,.setup{grid-template-columns:1fr}
+  .brand{display:none}
+  header .hbtn{min-width:44px;min-height:44px;padding:0 8px;font-size:13px}
+  #tableWrap{--bw:clamp(28px,7.8vw,38px);--hw:clamp(38px,10vw,46px);--sw:clamp(74px,19.5vw,90px);margin:0 2px}
+  #felt{left:20%;right:20%;top:20%;bottom:26%;border-width:8px}
+  .seat.hero .nm{display:none}
+  .acts.three{grid-template-columns:1fr 1fr}
+  h1.neon{font-size:28px}
+}
+@media (prefers-reduced-motion:reduce){
+  .skyline:after,#potBox.big{animation:none}
+}
+</style>
+</head>
+<body>
+<div id="app">
+  <section id="start" class="screen">
+    <div class="skyline" aria-hidden="true"></div>
+    <h1 class="neon">GDR <span>Vegas</span></h1>
+    <p class="mut">Cash-game practice for a Strip session. Anonymous players, live sizing, rake, and a short etiquette card. No coaching during the hands.</p>
+    <div class="chips" aria-hidden="true">
+      <div class="chipdot w">$1</div><div class="chipdot r">$5</div><div class="chipdot g">$25</div><div class="chipdot k">$100</div>
+    </div>
+    <div class="setup">
+      <label>Stakes
+        <select id="stakes"><option value="1/2">$1/$2</option><option value="1/3">$1/$3</option></select>
+      </label>
+      <label>Buy-in ($100–$500)
+        <input id="buyin" type="number" min="100" max="500" step="1" value="300" inputmode="numeric">
+      </label>
+      <label>Hands
+        <input id="hands" type="number" min="8" max="80" step="1" value="36" inputmode="numeric">
+      </label>
+      <label>Seats
+        <select id="seats"><option value="9">9 players</option><option value="10">10 players</option></select>
+      </label>
+      <label>Room
+        <select id="room">
+          <option value="venetian">Venetian · 10% to $5 + $2 drop</option>
+          <option value="wynn">Wynn · 10% to $5, no drop</option>
+          <option value="custom">Custom</option>
+        </select>
+      </label>
+      <label class="chk"><input id="customDrop" type="checkbox"> Custom $2 jackpot drop</label>
+      <label class="chk"><input id="tip" type="checkbox"> $1 dealer tip when you win a pot</label>
+    </div>
+    <div class="tips">
+      <b>Casino etiquette</b>
+      <div>Verbal declarations are binding. No string bets. One oversized chip with no announcement is only a call. Act in turn. Protect your cards.</div>
+    </div>
+    <div class="row">
+      <button type="button" class="hbtn primary" id="btnStart" style="min-height:48px;padding:0 18px;font-size:17px">Sit down</button>
+      <button type="button" class="hbtn hidden" id="btnResume">Resume</button>
+    </div>
+    <p class="mut" id="sessHint" style="font-size:13px">Next Vegas session: V001. This counter stays on this device.</p>
+    <p><a href="../index.html">Back to cash rehearsal</a> · <a href="../tournament/">Tournament trainer</a></p>
+  </section>
+
+  <section id="play" class="screen hidden">
+    <header>
+      <div class="brand">GDR <span>Vegas</span></div>
+      <div id="meta"></div>
+      <button type="button" class="hbtn" id="btnTips">Tips</button>
+      <button type="button" class="hbtn primary" id="btnExport">Export</button>
+      <button type="button" class="hbtn" id="btnCash" title="Cash rehearsal">Cash</button>
+    </header>
+    <div id="tableWrap">
+      <div id="felt"></div>
+      <div id="feltLogo">NLHE</div>
+      <div id="board"></div>
+      <div id="potBox">Pot $0</div>
+    </div>
+    <div id="ticker"></div>
+    <div id="prompt"></div>
+    <div class="err" id="err"></div>
+    <div id="controls"></div>
+  </section>
+
+  <section id="rebuyScreen" class="screen hidden"></section>
+  <section id="endScreen" class="screen hidden"></section>
+  <section id="tipsSheet" class="sheet hidden" aria-label="Casino etiquette"></section>
+  <section id="exportSheet" class="sheet hidden" aria-label="Hand history export"></section>
+</div>
+<script src="./engine.js"></script>
+<script src="./ai.js"></script>
+<script src="./vegas.js"></script>
+<script src="./ui.js"></script>
+</body>
+</html>
