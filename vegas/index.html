@@ -145,7 +145,7 @@ header .hbtn{padding:0 10px;white-space:nowrap;flex:0 0 auto;height:44px;min-hei
 .seat.winner .plate{border-color:var(--gold);box-shadow:0 0 0 2px var(--gold)}
 .seat.hero{width:176px;height:var(--hero-h);flex-direction:column;align-items:center;gap:3px;z-index:6}
 .seat.winner{z-index:7}
-.seat.hero .hole{height:calc(var(--hw)*1.4);flex-basis:calc(var(--hw)*1.4);margin:0;gap:4px}
+.seat.hero .hole{height:calc(var(--hw)*1.4);flex-basis:calc(var(--hw)*1.4);margin:0 0 4px;gap:4px;position:relative;z-index:8}
 .seat.hero .hole .card{--cw:var(--hw)}
 .seat.hero .plate{width:176px;min-width:176px;max-width:176px;height:auto;min-height:62px;border-color:var(--gold);padding:4px 8px 5px;text-align:center;overflow:visible}
 .seat.hero .hero-hand{font-size:12px;line-height:15px;min-height:15px;font-weight:800;color:#ffe9a8;white-space:normal;overflow:visible;text-overflow:clip}
@@ -238,7 +238,7 @@ textarea.export{width:100%;flex:1;min-height:140px;border-radius:10px;border:1px
   .seat .hole.shown{height:34px;flex-basis:34px;margin:0 0 3px}
   .seat .hole.shown .card{--cw:20px}
   .seat .tag{height:16px;line-height:14px;font-size:11px;margin-top:0;flex-basis:16px}
-  #tableWrap{--seat-h:110px;--hero-h:118px}
+  #tableWrap{--seat-h:110px;--hero-h:128px}
   .seat .nm{font-size:12px}
   .seat .stk{font-size:12px;line-height:15px;height:15px}
   .seat .stk small{display:none}
@@ -264,7 +264,7 @@ textarea.export{width:100%;flex:1;min-height:140px;border-radius:10px;border:1px
   #prompt{font-size:12px;padding-top:0;height:20px;flex-basis:20px;line-height:20px}
   #controls{padding:4px 6px calc(4px + env(safe-area-inset-bottom));gap:6px;flex:0 0 auto;height:auto}
   .quick .abtn,.acts .abtn{height:44px;min-height:44px;max-height:44px;font-size:15px;padding:0 4px}
-  #tableWrap{--hw:22px;--sw:68px;--seat-h:74px;--hero-h:78px}
+  #tableWrap{--hw:34px;--sw:68px;--seat-h:74px;--hero-h:110px}
   .seat .plate{padding:1px 3px 2px;height:56px;position:relative}
   .seat:not(.hero) .tag{position:relative;left:auto;bottom:auto;transform:none;margin:2px 0 0;max-width:100%;z-index:8}
   .seat .nm{line-height:12px}
@@ -272,14 +272,15 @@ textarea.export{width:100%;flex:1;min-height:140px;border-radius:10px;border:1px
   .seat .who{display:flex;min-height:12px}
   .seat .who .avatar,.seat .who .tbadge{width:12px;height:12px}
   .seat .who .avatar svg,.seat .who .tbadge svg{width:11px;height:11px}
-  .seat.hero .plate{height:auto;min-height:48px;padding:2px 6px 3px;overflow:hidden}
+  .seat.hero .plate{height:auto;min-height:44px;padding:2px 6px 3px;overflow:hidden}
   .seat.hero .stk,.seat.hero .stk small{white-space:nowrap}
   .seat.hero .hero-hand{font-size:11px;line-height:13px;min-height:13px;height:auto}
   .seat .stk,.seat .amt{font-size:10px;line-height:14px;height:14px}
   .seat .who{display:flex}
   .seat .stk .caschip{display:none}
   .seat .tag{height:13px;line-height:11px;font-size:10px;flex-basis:13px;margin-top:0}
-  #tableWrap.short .seat .plate{height:52px;padding:1px 2px 2px}
+  #tableWrap.short .seat .plate{height:46px;padding:1px 2px 2px}
+  #tableWrap.short .seat.hero .plate{min-height:42px;height:auto}
   #tableWrap.short .seat:not(.hero) .tag{position:relative;left:auto;bottom:auto;transform:none;margin:1px 0 0;max-width:100%;z-index:8}
   #tableWrap.tight .seat .hole.mini,#tableWrap.tight .seat .hole.empty{height:0;flex-basis:0;margin:0;overflow:hidden}
   .seat .pos,.seat .nm,.seat .stk{font-size:10px;line-height:12px}
@@ -287,7 +288,7 @@ textarea.export{width:100%;flex:1;min-height:140px;border-radius:10px;border:1px
   .seat .hole.shown{height:28px;flex-basis:28px;margin:0 0 2px;overflow:visible}
   .seat .hole.mini .card{display:none}
   .seat .hole.shown .card{--cw:18px}
-  .seat.hero .hole .card{--cw:26px}
+  .seat.hero .hole .card{--cw:var(--hw)}
   .chip{height:12px;font-size:9px;padding:0 3px 0 1px;gap:2px}
   .chip .caschip{width:10px;height:10px}
   .dbtn{width:20px;height:20px;font-size:8px}
@@ -296,6 +297,8 @@ textarea.export{width:100%;flex:1;min-height:140px;border-radius:10px;border:1px
   #tableWrap{--bw:26px}
   #tableWrap.tight .seat{--seat-h:74px}
   #tableWrap.tight .seat .plate{height:56px}
+  #tableWrap.short .seat:not(.hero) .plate{height:48px}
+  #tableWrap.ten .seat:not(.hero){width:58px}
   #tableWrap.ten{--sw:64px}
 #tableWrap.ten .seat:not(.hero){width:64px}
   #tableWrap.tight .seat .hole.shown,#tableWrap.showdown .seat .hole.shown{height:28px;flex-basis:28px;margin:0 0 2px}

@@ -363,11 +363,10 @@ function renderTable(){
       } else inner+='<div class="hole empty"></div>';
       var info=seatInfo(p.name)||{};
       inner+='<div class="plate"><div class="pos">'+esc(pos)+'</div><div class="who"><span class="avatar" aria-hidden="true">'+avatarSVG(info.gender||'m')+'</span><button type="button" class="tbadge" data-legend="1" aria-label="Player type">'+svgIcon(info.type||'solid')+'</button></div><div class="nm" title="'+esc(p.name)+'">'+esc(p.name)+'</div>'+
-        '<div class="stk">'+stackHTML(p.stack, bb)+'</div>';
+        '<div class="stk">'+stackHTML(p.stack, bb)+'</div></div>';
       if(win) inner+='<div class="tag win">Wins</div>';
       else if(verb && p.inHand && st.phase!=='done') inner+='<div class="tag'+(verb==='All-in'?' allin':verb==='Raise'||verb==='Bet'?' agg':'')+'">'+esc(verb)+'</div>';
       else inner+='<div class="tag slot"></div>';
-      inner+='</div>';
     }
     html+='<div class="'+cls+'" data-i="'+p.i+'">'+inner+'</div>';
   });
@@ -414,483 +413,509 @@ function layoutSeats(st, order){
   var n=order.length;
   if(!n||seats.length!==n) return;
   wrap.classList.toggle('ten', n>=10);
+  wrap.style.setProperty('--bw', boardFloor()+'px');
   wrap.style.setProperty('--hw', boardFloor()+'px');
-  var sizes=seats.map(seatSize);
-  var centers=seatCenters(n, TW, TH, sizes);
-  if(!wrap.classList.contains('tight') && !layoutSeats.retry){
-    var need=false, a, b;
-    for(a=0;a<n&&!need;a++) for(b=a+1;b<n;b++){
-      if(hits(rectOf(centers[a].x,centers[a].y,sizes[a].w,sizes[a].h), rectOf(centers[b].x,centers[b].y,sizes[b].w,sizes[b].h), 0)){ need=true; break; }
-    }
-    if(need){ wrap.classList.add('tight'); layoutSeats.retry=true; try{ renderTable(); } finally { layoutSeats.retry=false; } return; }
+  var key=[window.innerWidth, window.innerHeight, TW, TH, n, wrap.classList.contains('showdown')?1:0, wrap.classList.contains('tight')?1:0].join(':');
+  if(!layoutSeats.cache || layoutSeats.cache.key!==key) layoutSeats.cache=computeLockedLayout(wrap, seats, n, key);
+  applyLockedLayout(wrap, seats, layoutSeats.cache);
+  placeBoardAndBanner(wrap, layoutSeats.cache);
+  placeCachedBets(wrap, st, order, seats, layoutSeats.cache);
+  runTableAnims(st, order, layoutSeats.cache.centers);
+}
+function plateCenter(el, wrapBox){
+  var plate=el.querySelector('.plate')||el;
+  var r=plate.getBoundingClientRect();
+  return {x:r.left-wrapBox.left+r.width/2, y:r.top-wrapBox.top+r.height/2, w:r.width, h:r.height};
+}
+function shiftSeat(el, dx, dy){
+  el.style.left=((parseFloat(el.style.left)||0)+dx)+'px';
+  el.style.top=((parseFloat(el.style.top)||0)+dy)+'px';
+}
+function seatBox(el, wrapBox){
+  var r=el.getBoundingClientRect(), i, c, nodes;
+  var box={l:r.left, t:r.top, r:r.right, b:r.bottom};
+  nodes=el.querySelectorAll('.hole, .plate, .tag');
+  box={l:1e9, t:1e9, r:-1e9, b:-1e9};
+  for(i=0;i<nodes.length;i++){
+    c=nodes[i].getBoundingClientRect();
+    if(c.width<1 && c.height<1) continue;
+    if(nodes[i].classList.contains('tag') && (!nodes[i].textContent.trim() || nodes[i].classList.contains('slot') || nodes[i].classList.contains('win'))) continue;
+    box.l=Math.min(box.l, c.left); box.t=Math.min(box.t, c.top);
+    box.r=Math.max(box.r, c.right); box.b=Math.max(box.b, c.bottom);
   }
-  separateSeatRing(centers, sizes, TW, TH);
-  seats.forEach(function(el, k){
-    var w=sizes[k].w, h=sizes[k].h, c=centers[k];
-    el.style.left=(c.x-w/2)+'px';
-    el.style.top=(c.y-h/2)+'px';
-  });
-  (function nudgeHeroNeighbors(){
-    var hero=seats[0] && seats[0].querySelector('.plate');
-    if(!hero) return;
-    var guard=0, k, hp, np, el;
-    while(guard++<12){
-      var moved=false;
-      hp=hero.getBoundingClientRect();
-      for(k=1;k<seats.length;k++){
-        el=seats[k];
-        np=el.getBoundingClientRect();
-        var kids=el.children, ki, kr;
-        for(ki=0;ki<kids.length;ki++){
-          kr=kids[ki].getBoundingClientRect();
-          if(!kr.width && !kr.height) continue;
-          np={left:Math.min(np.left, kr.left), top:Math.min(np.top, kr.top), right:Math.max(np.right, kr.right), bottom:Math.max(np.bottom, kr.bottom), width:0, height:0};
-        }
-        np.width=np.right-np.left; np.height=np.bottom-np.top;
-        if(!(hp.left<np.right+2 && np.left<hp.right+2 && hp.top<np.bottom+2 && np.top<hp.bottom+2)) continue;
-        moved=true;
-        var left=parseFloat(el.style.left)||0;
-        var top=parseFloat(el.style.top)||0;
-        if(np.left+np.width/2<hp.left+hp.width/2) left-=6; else left+=6;
-        if(np.top+np.height/2<hp.top+hp.height/2) top-=4;
-        el.style.left=Math.max(2, left)+'px';
-        el.style.top=Math.max(2, top)+'px';
-        centers[k].x=left+sizes[k].w/2;
-        centers[k].y=top+sizes[k].h/2;
-      }
-      if(!moved) break;
-    }
-  })();
-  (function separateTags(){
-    var pass, a, b, tag, plate, tr, pr;
-    for(pass=0; pass<6; pass++){
-      var moved=false;
-      for(a=0;a<seats.length;a++){
-        tag=seats[a].querySelector('.tag');
-        if(!tag || !tag.textContent.trim()) continue;
-        tr=tag.getBoundingClientRect();
-        for(b=0;b<seats.length;b++){
-          if(a===b) continue;
-          plate=seats[b].querySelector('.plate');
-          if(!plate) continue;
-          pr=plate.getBoundingClientRect();
-          if(!(tr.left<pr.right-0.5 && pr.left<tr.right-0.5 && tr.top<pr.bottom-0.5 && pr.top<tr.bottom-0.5)) continue;
-          moved=true;
-          var top=parseFloat(seats[a].style.top)||0;
-          seats[a].style.top=Math.max(2, top-3)+'px';
-          centers[a].y-=3;
-        }
-      }
-      if(!moved) break;
-    }
-  })();
-  var seatKey=[TW, TH, n, S&&S.table?S.table.handNo:0].join(':');
-  var wrapBoxSeat=wrap.getBoundingClientRect();
-  if(st.phase!=='done' && !wrap.classList.contains('showdown')){
-    layoutSeats.seatKey=seatKey;
-    layoutSeats.seatPos=seats.map(function(el){
-      var plate=el.querySelector('.plate');
-      var r=(plate||el).getBoundingClientRect();
-      return {left:el.style.left, top:el.style.top, pl:r.left-wrapBoxSeat.left, pt:r.top-wrapBoxSeat.top};
-    });
-  } else if(layoutSeats.seatKey===seatKey && layoutSeats.seatPos && layoutSeats.seatPos.length===n){
-    seats.forEach(function(el, k){
-      var plate=el.querySelector('.plate');
-      if(!plate || !layoutSeats.seatPos[k]) return;
-      var r=plate.getBoundingClientRect();
-      var dx=layoutSeats.seatPos[k].pl-(r.left-wrapBoxSeat.left);
-      var dy=layoutSeats.seatPos[k].pt-(r.top-wrapBoxSeat.top);
-      el.style.left=((parseFloat(el.style.left)||0)+dx)+'px';
-      el.style.top=((parseFloat(el.style.top)||0)+dy)+'px';
-      centers[k].x+=dx;
-      centers[k].y+=dy;
-      var cards=el.querySelectorAll('.hole .card');
-      for(var ci=0; ci<cards.length; ci++){
-        var cr=cards[ci].getBoundingClientRect();
-        if(cr.height<1) continue;
-        var sx=0, sy=0;
-        if(cr.top<wrapBoxSeat.top+1) sy=wrapBoxSeat.top+1-cr.top;
-        if(cr.bottom>wrapBoxSeat.bottom-16) sy=wrapBoxSeat.bottom-16-cr.bottom;
-        if(cr.left<wrapBoxSeat.left+1) sx=wrapBoxSeat.left+1-cr.left;
-        if(cr.right>wrapBoxSeat.right-1) sx=wrapBoxSeat.right-1-cr.right;
-        if(sx || sy){
-          el.style.left=((parseFloat(el.style.left)||0)+sx)+'px';
-          el.style.top=((parseFloat(el.style.top)||0)+sy)+'px';
-          centers[k].x+=sx;
-          centers[k].y+=sy;
-        }
-      }
-    });
-    for(var pass=0; pass<8; pass++){
-      var moved=false;
-      for(var a=1;a<seats.length;a++){
-        var hole=seats[a].querySelector('.hole');
-        if(!hole) continue;
-        var hr=hole.getBoundingClientRect();
-        if(hr.width<1 || hr.height<1) continue;
-        for(var b=0;b<seats.length;b++){
-          if(a===b) continue;
-          var plate=seats[b].querySelector('.plate');
-          if(!plate) continue;
-          var pr=plate.getBoundingClientRect();
-          if(!(hr.left<pr.right-0.5 && pr.left<hr.right-0.5 && hr.top<pr.bottom-0.5 && pr.top<hr.bottom-0.5)) continue;
-          var oy=Math.min(hr.bottom, pr.bottom)-Math.max(hr.top, pr.top)+2;
-          var ox=Math.min(hr.right, pr.right)-Math.max(hr.left, pr.left)+2;
-          var dy=0, dx=0;
-          if(oy<=ox) dy=hr.top+hr.height/2<pr.top+pr.height/2 ? -Math.min(6, oy) : Math.min(6, oy);
-          else dx=hr.left+hr.width/2<pr.left+pr.width/2 ? -Math.min(6, ox) : Math.min(6, ox);
-          seats[a].style.left=((parseFloat(seats[a].style.left)||0)+dx)+'px';
-          seats[a].style.top=((parseFloat(seats[a].style.top)||0)+dy)+'px';
-          centers[a].x+=dx;
-          centers[a].y+=dy;
-          moved=true;
-        }
-      }
-      if(!moved) break;
-    }
-    seats.forEach(function(el, k){
-      var hole=el.querySelector('.hole');
-      if(!hole) return;
-      var hr=hole.getBoundingClientRect();
-      if(hr.width<1 || hr.height<1) return;
-      var sx=0, sy=0;
-      if(hr.top<wrapBoxSeat.top+1) sy=wrapBoxSeat.top+1-hr.top;
-      if(hr.bottom>wrapBoxSeat.bottom-16) sy=wrapBoxSeat.bottom-16-hr.bottom;
-      if(hr.left<wrapBoxSeat.left+1) sx=wrapBoxSeat.left+1-hr.left;
-      if(hr.right>wrapBoxSeat.right-1) sx=wrapBoxSeat.right-1-hr.right;
-      if(sx || sy){
-        el.style.left=((parseFloat(el.style.left)||0)+sx)+'px';
-        el.style.top=((parseFloat(el.style.top)||0)+sy)+'px';
-        centers[k].x+=sx;
-        centers[k].y+=sy;
-      }
-    });
+  if(box.l>box.r){ r=el.getBoundingClientRect(); box={l:r.left, t:r.top, r:r.right, b:r.bottom}; }
+  return {l:box.l-wrapBox.left, t:box.t-wrapBox.top, r:box.r-wrapBox.left, b:box.b-wrapBox.top, w:box.r-box.l, h:box.b-box.t};
+}
+function computeLockedLayout(wrap, seats, n, key){
+  var TW=wrap.clientWidth, TH=wrap.clientHeight, rail=18;
+  var wrapBox=wrap.getBoundingClientRect();
+  var sizes=seats.map(function(el){ return seatBox(el, wrapBox); });
+  var sw=0, sh=0, i;
+  for(i=1;i<n;i++){ sw=Math.max(sw, sizes[i].w); sh=Math.max(sh, sizes[i].h); }
+  if(!sw) sw=64; if(!sh) sh=58;
+  var hero=sizes[0]||{w:136, h:110};
+  var left=sw/2+3, right=TW-sw/2-3;
+  var top=sh/2+2, bot=TH-rail-hero.h/2;
+  var cx=TW/2, cy=(top+bot)/2;
+  var rx=Math.max(40, (right-left)/2);
+  var ry=Math.max(36, (bot-top)/2);
+  var turns=evenArcAngles(n, rx, ry);
+  var centers=[], ang, pc;
+  for(i=0;i<n;i++){
+    ang=Math.PI/2+turns[i];
+    centers[i]={x:cx+rx*Math.cos(ang), y:cy+ry*Math.sin(ang), ang:ang};
   }
-  (function clearFeltLane(){
-    var target=Math.min(108, TW/2-16);
-    var pass, k, plate, pr, ix, iy, dx, dy, len, step;
-    for(pass=0; pass<18; pass++){
-      var moved=false;
-      for(k=1;k<seats.length;k++){
-        plate=seats[k].querySelector('.plate');
-        if(!plate) continue;
-        pr=plate.getBoundingClientRect();
-        ix=Math.min(Math.max(TW/2, pr.left-wrapBoxSeat.left), pr.right-wrapBoxSeat.left);
-        iy=Math.min(Math.max(TH/2, pr.top-wrapBoxSeat.top), pr.bottom-wrapBoxSeat.top);
-        dx=ix-TW/2; dy=iy-TH/2;
-        if(Math.hypot(dx, dy)>=target) continue;
-        dx=centers[k].x-TW/2; dy=centers[k].y-TH/2; len=Math.hypot(dx, dy)||1;
-        step=4;
-        var nx=centers[k].x+dx/len*step, ny=centers[k].y+dy/len*step;
-        var w=sizes[k].w, h=sizes[k].h;
-        if(nx<w/2+2 || nx>TW-w/2-2 || ny<h/2+2 || ny>TH-18-h/2) continue;
-        var trial=rectOf(nx, ny, w, h), clash=false, oi, other;
-        for(oi=0;oi<seats.length;oi++){
-          if(oi===k) continue;
-          other=rectOf(centers[oi].x, centers[oi].y, sizes[oi].w, sizes[oi].h);
-          if(hits(trial, other, 3)){ clash=true; break; }
-        }
-        if(clash) continue;
-        centers[k].x=nx; centers[k].y=ny;
-        seats[k].style.left=(nx-w/2)+'px';
-        seats[k].style.top=(ny-h/2)+'px';
-        moved=true;
-      }
-      if(!moved) break;
-    }
-  })();
-  (function pushSeatsOut(){
-    var pass, k, dx, dy, len, nx, ny, el, ok, a, b, ra, rb;
-    var live=seats.map(function(seat){
-      var r=seat.getBoundingClientRect();
-      return {l:r.left-wrapBoxSeat.left, t:r.top-wrapBoxSeat.top, r:r.right-wrapBoxSeat.left, b:r.bottom-wrapBoxSeat.top};
-    });
-    for(pass=0; pass<16; pass++){
-      for(k=1;k<seats.length;k++){
-        dx=centers[k].x-TW/2; dy=centers[k].y-TH/2; len=Math.hypot(dx, dy)||1;
-        nx=centers[k].x+dx/len*4; ny=centers[k].y+dy/len*4;
-        el=seats[k];
-        var w=sizes[k].w, h=sizes[k].h;
-        if(nx<w/2+2 || nx>TW-w/2-2 || ny<h/2+2 || ny>TH-18-h/2) continue;
-        var trial={l:nx-w/2, t:ny-h/2, r:nx+w/2, b:ny+h/2};
-        ok=true;
-        for(a=0;a<seats.length;a++){
-          if(a===k) continue;
-          rb=live[a];
-          if(hits(trial, rb, 3)){ ok=false; break; }
-        }
-        if(!ok) continue;
-        centers[k].x=nx; centers[k].y=ny;
-        el.style.left=(nx-w/2)+'px';
-        el.style.top=(ny-h/2)+'px';
-        live[k]=trial;
-      }
-    }
-  })();
-  sizes=seats.map(seatSize);
-  centers=seats.map(function(el, k){
-    return {x:(parseFloat(el.style.left)||0)+sizes[k].w/2, y:(parseFloat(el.style.top)||0)+sizes[k].h/2};
-  });
-  separateSeatRing(centers, sizes, TW, TH);
+  centers[0]={x:cx, y:bot, ang:Math.PI/2};
   seats.forEach(function(el, k){
-    el.style.left=(centers[k].x-sizes[k].w/2)+'px';
-    el.style.top=(centers[k].y-sizes[k].h/2)+'px';
+    var box=seatBox(el, wrap.getBoundingClientRect());
+    el.style.left=(centers[k].x-box.w/2)+'px';
+    el.style.top=(centers[k].y-box.h/2)+'px';
   });
-  separateSeatRing(centers, sizes, TW, TH);
+  wrapBox=wrap.getBoundingClientRect();
   seats.forEach(function(el, k){
-    el.style.left=(centers[k].x-sizes[k].w/2)+'px';
-    el.style.top=(centers[k].y-sizes[k].h/2)+'px';
+    pc=plateCenter(el, wrapBox);
+    shiftSeat(el, centers[k].x-pc.x, centers[k].y-pc.y);
   });
-  var felt=feltEllipse(wrap);
-  var sep=0;
-  while(false && sep++<16){
-    var moved=false, i, j;
-    for(i=0;i<n;i++) for(j=i+1;j<n;j++){
-      var ri=rectOf(centers[i].x, centers[i].y, sizes[i].w, sizes[i].h);
-      var rj=rectOf(centers[j].x, centers[j].y, sizes[j].w, sizes[j].h);
-      if(!hits(ri, rj, 3)) continue;
-      var dx=centers[j].x-centers[i].x, dy=centers[j].y-centers[i].y, d=Math.sqrt(dx*dx+dy*dy)||1;
-      var push=4;
-      if(Math.abs(dy)>=Math.abs(dx)){
-        if(i!==0) centers[i].y-= (dy>=0?1:-1)*push;
-        if(j!==0) centers[j].y+= (dy>=0?1:-1)*push;
-      } else {
-        if(i!==0) centers[i].x-= (dx>=0?1:-1)*push;
-        if(j!==0) centers[j].x+= (dx>=0?1:-1)*push;
-      }
+  wrapBox=wrap.getBoundingClientRect();
+  seats.forEach(function(el, k){
+    var box=seatBox(el, wrapBox), dx=0, dy=0;
+    if(box.l<2) dx=2-box.l;
+    if(box.r>TW-2) dx=TW-2-box.r;
+    if(box.t<1) dy=1-box.t;
+    if(box.b>TH-rail) dy=TH-rail-box.b;
+    if(dx||dy) shiftSeat(el, dx, dy);
+    pc=plateCenter(el, wrap.getBoundingClientRect());
+    centers[k].x=pc.x; centers[k].y=pc.y;
+    centers[k].ang=Math.atan2(pc.y-cy, pc.x-cx);
+  });
+  centers[0].ang=Math.PI/2;
+  anchorHero(wrap, seats[0]);
+  separateLockedSeats(wrap, seats);
+  liftTopSeats(wrap, seats);
+  anchorHero(wrap, seats[0]);
+  var felt=fitFeltInsidePlates(wrap, seats, cx, cy);
+  pushSeatsOffFelt(wrap, seats, felt);
+  separateLockedSeats(wrap, seats);
+  liftTopSeats(wrap, seats);
+  anchorHero(wrap, seats[0]);
+  separateLockedSeats(wrap, seats);
+  anchorHero(wrap, seats[0]);
+  felt=fitFeltInsidePlates(wrap, seats, felt.cx, felt.cy);
+  separateLockedSeats(wrap, seats);
+  anchorHero(wrap, seats[0]);
+  clearHeroPlateHits(wrap, seats);
+  wrapBox=wrap.getBoundingClientRect();
+  seats.forEach(function(el, k){
+    pc=plateCenter(el, wrapBox);
+    centers[k].x=pc.x; centers[k].y=pc.y;
+    centers[k].ang=k===0?Math.PI/2:Math.atan2(pc.y-felt.cy, pc.x-felt.cx);
+  });
+  wrap.style.setProperty('--bw', boardFloor()+'px');
+  wrap.style.setProperty('--hw', boardFloor()+'px');
+  return {key:key, felt:felt, centers:centers, angs:centers.map(function(c){ return c.ang; }), bets:null, puck:null, chipW:0, chipH:0};
+}
+function anchorHero(wrap, hero){
+  if(!hero) return;
+  var wrapBox=wrap.getBoundingClientRect();
+  var box=seatBox(hero, wrapBox);
+  var rail=18;
+  var dy=(wrap.clientHeight-rail)-box.b;
+  var dx=wrap.clientWidth/2-(box.l+box.w/2);
+  if(dx || dy) shiftSeat(hero, dx, dy);
+}
+function clearHeroPlateHits(wrap, seats){
+  var hero=seats[0] && seats[0].querySelector('.plate');
+  if(!hero) return;
+  var pass, k, hp, np, dx;
+  for(pass=0; pass<12; pass++){
+    var moved=false;
+    hp=hero.getBoundingClientRect();
+    for(k=1;k<seats.length;k++){
+      np=seats[k].querySelector('.plate').getBoundingClientRect();
+      if(!(hp.left<np.right+3 && np.left<hp.right+3 && hp.top<np.bottom+3 && np.top<hp.bottom+3)) continue;
+      dx=(np.left+np.right)/2 < (hp.left+hp.right)/2 ? -(hp.left-np.right+4) : (hp.right-np.left+4);
+      shiftSeat(seats[k], dx, 0);
       moved=true;
     }
     if(!moved) break;
-    seats.forEach(function(el, k){
-      var w=sizes[k].w, h=sizes[k].h;
-      centers[k].x=Math.min(Math.max(centers[k].x, w/2+10), TW-w/2-10);
-      centers[k].y=Math.min(Math.max(centers[k].y, h/2+14), TH-h/2-10);
-      el.style.left=(centers[k].x-w/2)+'px';
-      el.style.top=(centers[k].y-h/2)+'px';
-    });
   }
-  var guard=0;
-  while(false && guard++<20){
-    var clash=false, i, j;
-    for(i=1;i<n;i++) for(j=i+1;j<n;j++){
-      var ri=rectOf(centers[i].x, centers[i].y, sizes[i].w, sizes[i].h);
-      var rj=rectOf(centers[j].x, centers[j].y, sizes[j].w, sizes[j].h);
-      if(!hits(ri, rj, 2)) continue;
-      clash=true;
-      if(Math.abs(centers[j].x-centers[i].x)>=Math.abs(centers[j].y-centers[i].y)){
-        var pushX=((sizes[i].w+sizes[j].w)/2+3-Math.abs(centers[j].x-centers[i].x))/2;
-        var dirX=centers[j].x>=centers[i].x?1:-1;
-        centers[i].x-=dirX*pushX;
-        centers[j].x+=dirX*pushX;
+}
+function liftTopSeats(wrap, seats){
+  var wrapBox=wrap.getBoundingClientRect(), i, box, minTop=1e9, dy;
+  for(i=1;i<seats.length;i++){
+    box=seatBox(seats[i], wrapBox);
+    if(box.t+box.h/2<wrap.clientHeight*0.45) minTop=Math.min(minTop, box.t);
+  }
+  dy=2-minTop;
+  if(!(dy<0)) return;
+  for(i=1;i<seats.length;i++){
+    box=seatBox(seats[i], wrap.getBoundingClientRect());
+    if(box.t+box.h/2<wrap.clientHeight*0.45) shiftSeat(seats[i], 0, dy);
+  }
+}
+function separateLockedSeats(wrap, seats){
+  var TW=wrap.clientWidth, TH=wrap.clientHeight, rail=18, pass, a, b, ba, bb, ox, oy;
+  for(pass=0; pass<16; pass++){
+    var moved=false;
+    var wrapBox=wrap.getBoundingClientRect();
+    for(a=0;a<seats.length;a++) for(b=a+1;b<seats.length;b++){
+      ba=seatBox(seats[a], wrapBox); bb=seatBox(seats[b], wrapBox);
+      if(!(ba.l<bb.r+3 && bb.l<ba.r+3 && ba.t<bb.b+3 && bb.t<ba.b+3)) continue;
+      moved=true;
+      ox=Math.min(ba.r, bb.r)-Math.max(ba.l, bb.l)+4;
+      oy=Math.min(ba.b, bb.b)-Math.max(ba.t, bb.t)+4;
+      var move=a===0?b:a;
+      var other=move===a?bb:ba;
+      var self=move===a?ba:bb;
+      if(a===0 || b===0){
+        if(ox<oy) shiftSeat(seats[move], self.l+self.w/2<other.l+other.w/2?-ox:ox, 0);
+        else shiftSeat(seats[move], 0, self.t+self.h/2<other.t+other.h/2?-oy:oy);
+      } else if(ox<oy){
+        shiftSeat(seats[a], ba.l<bb.l?-ox/2:ox/2, 0);
+        shiftSeat(seats[b], ba.l<bb.l?ox/2:-ox/2, 0);
       } else {
-        var pushY=((sizes[i].h+sizes[j].h)/2+3-Math.abs(centers[j].y-centers[i].y))/2;
-        var dirY=centers[j].y>=centers[i].y?1:-1;
-        centers[i].y-=dirY*pushY;
-        centers[j].y+=dirY*pushY;
+        shiftSeat(seats[a], 0, ba.t<bb.t?-oy/2:oy/2);
+        shiftSeat(seats[b], 0, ba.t<bb.t?oy/2:-oy/2);
       }
     }
-    seats.forEach(function(el, k){
-      if(k===0) return;
-      centers[k].x=Math.min(Math.max(centers[k].x, sizes[k].w/2+4), TW-sizes[k].w/2-4);
-      centers[k].y=Math.min(Math.max(centers[k].y, sizes[k].h/2+4), TH-sizes[k].h/2-4);
-      el.style.left=(centers[k].x-sizes[k].w/2)+'px';
-      el.style.top=(centers[k].y-sizes[k].h/2)+'px';
+    seats.forEach(function(el){
+      var box=seatBox(el, wrap.getBoundingClientRect()), dx=0, dy=0;
+      if(box.l<2) dx=2-box.l;
+      if(box.r>TW-2) dx=TW-2-box.r;
+      if(box.t<1) dy=1-box.t;
+      if(box.b>TH-rail) dy=TH-rail-box.b;
+      if(dx||dy) shiftSeat(el, dx, dy);
     });
-    if(!clash) break;
+    if(!moved) break;
   }
-  var pot=$('potBox'), board=$('board');
-  var ring=seatCenters.ring||{cx:TW/2, cy:TH/2, rx:TW*0.32, ry:TH*0.32, sw:64, sh:58};
-  separateHeroNeighbors(wrap, seats);
-  pushSideSeatsOut(wrap, seats);
-  spreadLowerSeats(wrap, seats);
-  separateShortPlates(wrap, seats);
-  placeActionTags(wrap);
-  fitFeltToRing(wrap, ring);
-  (function widenFeltLane(){
-    var feltNow=feltEllipse(wrap);
-    if(feltNow.rx>=100 || TW<360) return;
-    var pass, k, plate, pr, box, dx, dy, len, nx, ny;
-    for(pass=0; pass<16; pass++){
-      var moved=false;
-      for(k=1;k<seats.length;k++){
-        plate=seats[k].querySelector('.plate');
-        if(!plate) continue;
-        pr=plate.getBoundingClientRect();
-        box={x:(pr.left+pr.right)/2-wrapBoxSeat.left, y:(pr.top+pr.bottom)/2-wrapBoxSeat.top, w:pr.width+4, h:pr.height+4};
-        if(!seatHitsFelt(box.x, box.y, box.w, box.h, {cx:feltNow.cx, cy:feltNow.cy, rx:100, ry:feltNow.ry})) continue;
-        dx=centers[k].x-feltNow.cx; dy=centers[k].y-feltNow.cy; len=Math.hypot(dx, dy)||1;
-        nx=centers[k].x+dx/len*3; ny=centers[k].y+dy/len*3;
-        if(nx<sizes[k].w/2+2 || nx>TW-sizes[k].w/2-2 || ny<sizes[k].h/2+2 || ny>TH-18-sizes[k].h/2) continue;
-        var trial=rectOf(nx, ny, sizes[k].w, sizes[k].h), clash=false, oi;
-        for(oi=0;oi<seats.length;oi++){
-          if(oi===k) continue;
-          if(hits(trial, rectOf(centers[oi].x, centers[oi].y, sizes[oi].w, sizes[oi].h), 3)){ clash=true; break; }
-        }
-        if(clash) continue;
-        centers[k].x=nx; centers[k].y=ny;
-        seats[k].style.left=(nx-sizes[k].w/2)+'px';
-        seats[k].style.top=(ny-sizes[k].h/2)+'px';
-        moved=true;
+}
+function pushSeatsOffFelt(wrap, seats, felt){
+  var TW=wrap.clientWidth, TH=wrap.clientHeight, rail=18, pass, k, box, dx, dy, len;
+  for(pass=0; pass<24; pass++){
+    var moved=false;
+    var wrapBox=wrap.getBoundingClientRect();
+    for(k=1;k<seats.length;k++){
+      var plate=(seats[k].querySelector('.plate')||seats[k]).getBoundingClientRect();
+      var hit=seatHitsFelt((plate.left+plate.right)/2-wrapBox.left, (plate.top+plate.bottom)/2-wrapBox.top, plate.width+6, plate.height+6, felt);
+      var cards=seats[k].querySelectorAll('.hole .card');
+      for(var ci=0; ci<cards.length && !hit; ci++){
+        var cr=cards[ci].getBoundingClientRect();
+        if(cr.width>1 && seatHitsFelt((cr.left+cr.right)/2-wrapBox.left, (cr.top+cr.bottom)/2-wrapBox.top, cr.width+4, cr.height+4, felt)) hit=true;
       }
-      if(!moved) break;
+      if(!hit) continue;
+      box=seatBox(seats[k], wrapBox);
+      dx=box.l+box.w/2-felt.cx; dy=box.t+box.h/2-felt.cy; len=Math.hypot(dx, dy)||1;
+      var nx=dx/len*3, ny=dy/len*3;
+      if(box.l+nx<2 || box.r+nx>TW-2) nx=0;
+      if(box.t+ny<1 || box.b+ny>TH-rail) ny=0;
+      if(!nx && !ny) continue;
+      shiftSeat(seats[k], nx, ny);
+      moved=true;
     }
-    feltElClear();
-    function feltElClear(){ var f=$('felt'); if(f) f.dataset.key=''; }
-    separateHeroNeighbors(wrap, seats);
-    spreadLowerSeats(wrap, seats);
-    placeActionTags(wrap);
-    fitFeltToRing(wrap, ring);
-  })();
-  var feltNow=feltEllipse(wrap);
-  var channel=Math.max(72, Math.min(feltNow.rx*1.35, feltNow.rx*2-16));
-  pot.style.maxWidth=Math.round(channel)+'px';
-  pot.style.width=pot.classList.contains('result')?Math.round(Math.min(channel, feltNow.rx*1.45))+'px':'';
-  sizeBoardCards(wrap);
-  feltNow=feltEllipse(wrap);
-  var bh=board.offsetHeight||36, ph=Math.max(18, pot.offsetHeight||22);
-  var bw=board.offsetWidth||120;
-  var feltBox=$('felt').getBoundingClientRect();
-  if(bw>feltBox.width-10){
-    var scale=(feltBox.width-10)/bw;
-    wrap.style.setProperty('--bw', Math.max(boardFloor(), Math.floor((parseFloat(getComputedStyle(wrap).getPropertyValue('--bw'))||26)*scale))+'px');
-    bh=board.offsetHeight||bh;
-    feltNow=feltEllipse(wrap);
+    if(!moved) break;
   }
-  var stack=bh+8+ph;
-  var feltTop=feltNow.cy-feltNow.ry+3, feltBot=feltNow.cy+feltNow.ry-3;
-  var shortFelt=feltNow.ry*2<120;
-  var chipLane=shortFelt?16:6;
-  var bottomLane=shortFelt?4:4;
-  var boardCy=feltTop+chipLane+bh/2;
-  var potCy=boardCy+bh/2+3+ph/2;
-  if(!shortFelt){
-    boardCy=feltNow.cy-stack/2+bh/2;
-    potCy=boardCy+bh/2+6+ph/2;
+}
+function fitFeltInsidePlates(wrap, seats, cx, cy){
+  var feltEl=$('felt');
+  var TW=wrap.clientWidth, TH=wrap.clientHeight;
+  var wrapBox=wrap.getBoundingClientRect();
+  var need=boardFloor()*5+28;
+  var heroCards=wrap.querySelector('.seat.hero .hole');
+  var heroTop=heroCards && heroCards.getBoundingClientRect().height>1 ? heroCards.getBoundingClientRect().top-wrapBox.top : TH-20;
+  var topLimit=6, sideL=6, sideR=TW-6;
+  Array.prototype.forEach.call(seats, function(el, idx){
+    if(idx===0) return;
+    var r=(el.querySelector('.plate')||el).getBoundingClientRect();
+    var tag=el.querySelector('.tag');
+    var bottom=r.bottom;
+    if(tag && tag.getBoundingClientRect().height>0) bottom=Math.max(bottom, tag.getBoundingClientRect().bottom);
+    var px=(r.left+r.right)/2-wrapBox.left, py=(r.top+r.bottom)/2-wrapBox.top;
+    if(py<TH*0.42 && Math.abs(px-TW/2)<TW*0.28) topLimit=Math.max(topLimit, bottom-wrapBox.top+2);
+    if(px<TW*0.42) sideL=Math.max(sideL, r.right-wrapBox.left+3);
+    if(px>TW*0.58) sideR=Math.min(sideR, r.left-wrapBox.left-3);
+  });
+  var top=topLimit;
+  var bot=heroTop-3;
+  if(bot>TH-8) bot=TH-8;
+  if(bot<top+36) bot=Math.min(TH-8, top+36);
+  cx=TW/2;
+  cy=Math.round((top+bot)/2);
+  var rx=Math.max(need/2, (sideR-sideL)/2);
+  var ry=Math.max(20, (bot-top)/2);
+  feltEl.style.left=Math.round(cx-rx)+'px';
+  feltEl.style.right=Math.round(TW-(cx+rx))+'px';
+  feltEl.style.top=Math.round(top)+'px';
+  feltEl.style.bottom=Math.round(TH-bot)+'px';
+  feltEl.dataset.key=[Math.round(TW), Math.round(TH), Math.round(rx), Math.round(ry), Math.round(cy)].join(':');
+  return feltEllipse(wrap);
+}
+function applyLockedLayout(wrap, seats, geom){
+  var wrapBox=wrap.getBoundingClientRect();
+  seats.forEach(function(el, k){
+    var pc=plateCenter(el, wrapBox);
+    shiftSeat(el, geom.centers[k].x-pc.x, geom.centers[k].y-pc.y);
+  });
+  var felt=geom.felt, feltEl=$('felt');
+  feltEl.style.left=Math.round(felt.cx-felt.rx)+'px';
+  feltEl.style.right=Math.round(wrap.clientWidth-(felt.cx+felt.rx))+'px';
+  feltEl.style.top=Math.round(felt.cy-felt.ry)+'px';
+  feltEl.style.bottom=Math.round(wrap.clientHeight-(felt.cy+felt.ry))+'px';
+}
+function placeBoardAndBanner(wrap, geom){
+  var board=$('board'), pot=$('potBox'), felt=geom.felt;
+  if(!board||!pot) return;
+  wrap.style.setProperty('--bw', boardFloor()+'px');
+  wrap.style.setProperty('--hw', boardFloor()+'px');
+  var bh=board.offsetHeight||Math.round(boardFloor()*1.4);
+  var ph=Math.max(16, pot.offsetHeight||22);
+  var feltTop=felt.cy-felt.ry+4, feltBot=felt.cy+felt.ry-4;
+  var heroHole=wrap.querySelector('.seat.hero .hole');
+  if(heroHole){
+    var heroTop=heroHole.getBoundingClientRect().top-wrap.getBoundingClientRect().top;
+    if(heroTop>feltTop) feltBot=Math.min(feltBot, heroTop-3);
   }
-  if(shortFelt && potCy+ph/2>feltBot-bottomLane){
-    potCy=feltBot-bottomLane-ph/2;
-    boardCy=potCy-ph/2-3-bh/2;
-  }
-  if(boardCy-bh/2<feltTop+chipLane) boardCy=feltTop+chipLane+bh/2;
-  if(!shortFelt && potCy+ph/2>feltBot){
-    potCy=feltBot-ph/2;
-    boardCy=Math.min(boardCy, potCy-ph/2-4-bh/2);
-  }
-  if(boardCy-bh/2<feltTop+4) boardCy=feltTop+4+bh/2;
+  var boardCy, potCy;
   if(pot.classList.contains('result')){
-    var feltTop=feltNow.cy-feltNow.ry+4, feltBot=feltNow.cy+feltNow.ry-4;
-    if(boardCy-bh/2<feltTop) boardCy=feltTop+bh/2;
-    if(potCy+ph/2>feltBot) potCy=feltBot-ph/2;
-    if(potCy-ph/2<boardCy+bh/2+4){
-      boardCy=Math.max(feltTop+bh/2, feltNow.cy-stack/2+bh/2);
-      potCy=boardCy+bh/2+4+ph/2;
-      if(potCy+ph/2>feltBot){
-        potCy=feltBot-ph/2;
-        boardCy=Math.min(boardCy, potCy-ph/2-4-bh/2);
-      }
-    }
-  }
-  if(potCy-ph/2<boardCy+bh/2+3){
+    boardCy=feltTop+bh/2+1;
     potCy=boardCy+bh/2+3+ph/2;
-    if(potCy+ph/2>feltBot-2){
-      potCy=feltBot-2-ph/2;
+    if(potCy+ph/2>feltBot){
+      potCy=Math.max(feltTop+ph/2, feltBot-ph/2);
+      boardCy=Math.max(feltTop+bh/2, potCy-ph/2-3-bh/2);
+    }
+  } else if(feltBot-feltTop>=bh+ph+8){
+    boardCy=feltTop+bh/2+2;
+    potCy=boardCy+bh/2+3+ph/2;
+    if(potCy-ph/2<boardCy+bh/2+3) potCy=boardCy+bh/2+3+ph/2;
+    if(potCy+ph/2>feltBot){
+      potCy=feltBot-ph/2;
       boardCy=Math.min(boardCy, potCy-ph/2-3-bh/2);
     }
+    if(feltBot-feltTop>bh+ph+28){
+      boardCy=felt.cy-(bh+ph+6)/2+bh/2;
+      potCy=boardCy+bh/2+3+ph/2;
+    }
+  } else {
+    potCy=feltTop+ph/2+1;
+    boardCy=potCy+ph/2+3+bh/2;
+    if(boardCy-bh/2<potCy+ph/2+3) boardCy=potCy+ph/2+3+bh/2;
+    if(boardCy+bh/2>feltBot){
+      boardCy=feltBot-bh/2;
+      potCy=Math.max(feltTop+ph/2, Math.min(potCy, boardCy-bh/2-3-ph/2));
+    }
   }
-  (function keepBoardAboveHero(){
-    var heroHole=wrap.querySelector('.seat.hero .hole');
-    if(!heroHole) return;
-    var hr=heroHole.getBoundingClientRect();
-    if(hr.height<2) return;
-    var heroTop=hr.top-wrap.getBoundingClientRect().top;
-    if(potCy+ph/2>heroTop-28){
-      potCy=heroTop-28-ph/2;
-      boardCy=potCy-ph/2-3-bh/2;
-    }
-    if(feltBot-feltTop>=bh+ph+32){
-      boardCy=Math.max(boardCy, feltTop+15+bh/2);
-      potCy=Math.max(potCy, boardCy+bh/2+3+ph/2);
-      if(potCy+ph/2>heroTop-28){
-        potCy=heroTop-28-ph/2;
-        boardCy=Math.min(boardCy, potCy-ph/2-3-bh/2);
-      }
-    }
-    if(boardCy-bh/2<feltTop+2){
-      boardCy=feltTop+2+bh/2;
-      potCy=Math.max(potCy, boardCy+bh/2+3+ph/2);
-    }
-  })();
-  if(potCy+ph/2>feltBot-2) potCy=feltBot-2-ph/2;
-  if(potCy-ph/2<boardCy+bh/2+2){
-    potCy=Math.min(feltBot-2-ph/2, boardCy+bh/2+2+ph/2);
-    if(potCy-ph/2<boardCy+bh/2+2) boardCy=potCy-ph/2-2-bh/2;
-  }
-  if(feltBot-feltTop>=bh+ph+32 && boardCy-bh/2<feltTop+18) boardCy=feltTop+18+bh/2;
-  else if(boardCy-bh/2<feltTop+2) boardCy=feltTop+2+bh/2;
-  if(potCy-ph/2<boardCy+bh/2+3) potCy=boardCy+bh/2+3+ph/2;
-  (function clearHeroCards(){
-    var heroHole=wrap.querySelector('.seat.hero .hole');
-    if(!heroHole) return;
-    var hr=heroHole.getBoundingClientRect();
-    if(hr.height<2) return;
-    var heroTop=hr.top-wrap.getBoundingClientRect().top;
-    if(potCy+ph/2>heroTop-28) potCy=heroTop-28-ph/2;
-    if(boardCy+bh/2>potCy-ph/2-3) boardCy=potCy-ph/2-3-bh/2;
-    if(boardCy+bh/2>heroTop-3) boardCy=heroTop-3-bh/2;
-  })();
-  board.style.left=Math.round(feltNow.cx)+'px';
+  board.style.left=Math.round(felt.cx)+'px';
   board.style.top=Math.round(boardCy)+'px';
-  pot.style.left=Math.round(feltNow.cx)+'px';
+  pot.style.left=Math.round(felt.cx)+'px';
   pot.style.top=Math.round(potCy)+'px';
-  liftBoardOffHero(wrap);
-  (function shrinkBoardOffSeats(){
-    var guard=0, bwNow, hit, br, seatsNow, si, sr;
-    while(guard++<16){
-      br=board.getBoundingClientRect();
-      hit=false;
-      seatsNow=wrap.querySelectorAll('.seat .plate, .seat .tag, .seat.hero .hole');
-      for(si=0;si<seatsNow.length;si++){
-        sr=seatsNow[si].getBoundingClientRect();
-        if(sr.width<1 || sr.height<1) continue;
-        if(seatsNow[si].classList.contains('tag') && !seatsNow[si].textContent.trim()) continue;
-        if(br.left<sr.right+2 && sr.left<br.right+2 && br.top<sr.bottom+2 && sr.top<br.bottom+2){ hit=true; break; }
-      }
-      if(!hit) break;
-      bwNow=parseFloat(getComputedStyle(wrap).getPropertyValue('--bw'))||26;
-      var floorNow=boardFloor();
-      if(bwNow<=floorNow){
-        var feltTopNow=feltNow.cy-feltNow.ry+3, feltBotNow=feltNow.cy+feltNow.ry-3;
-        var up=boardCy-3, down=boardCy+3;
-        if(up-bh/2>=feltTopNow) boardCy=up;
-        else if(down+bh/2+ph+4<=feltBotNow) boardCy=down;
-        else break;
-        potCy=Math.min(feltBotNow-ph/2, boardCy+bh/2+3+ph/2);
-        board.style.top=Math.round(boardCy)+'px';
-        pot.style.top=Math.round(potCy)+'px';
-        continue;
-      }
-      wrap.style.setProperty('--bw', Math.max(floorNow, bwNow-1)+'px');
-      bh=board.offsetHeight||bh;
-      boardCy=feltNow.cy- (bh+8+ph)/2 + bh/2;
-      potCy=boardCy+bh/2+8+ph/2;
-      board.style.top=Math.round(boardCy)+'px';
-      pot.style.top=Math.round(potCy)+'px';
-    }
-  })();
-  liftBoardOffHero(wrap);
-  felt=feltEllipse(wrap);
+  pot.style.maxWidth=Math.round(Math.max(72, felt.rx*1.5))+'px';
+  if(pot.classList.contains('result')) pot.style.width=Math.round(Math.min(felt.rx*1.55, 220))+'px';
+  else pot.style.width='';
+  geom.boardCy=boardCy;
+  geom.potCy=potCy;
+}
+function exclusionZones(wrap){
   var wrapBox=wrap.getBoundingClientRect();
-  var placed=[];
-  function addBox(el){
+  var zones=[];
+  function add(el, pad){
     if(!el) return;
     var r=el.getBoundingClientRect();
     if(r.width<1 || r.height<1) return;
-    placed.push({l:r.left-wrapBox.left, t:r.top-wrapBox.top, r:r.right-wrapBox.left, b:r.bottom-wrapBox.top});
+    zones.push({l:r.left-wrapBox.left-pad, t:r.top-wrapBox.top-pad, r:r.right-wrapBox.left+pad, b:r.bottom-wrapBox.top+pad});
   }
-  clampSeatsAboveRail(wrap, seats);
-  clearBoardOffPlates(wrap);
-  placeTableGeometry(wrap, st, order, seats);
-  runTableAnims(st, order, centers);
+  add($('board'), 3);
+  add($('potBox'), 3);
+  Array.prototype.forEach.call(wrap.querySelectorAll('.seat .plate, .seat .tag, .seat .hole .card'), function(el){
+    if(el.classList.contains('tag') && !el.textContent.trim()) return;
+    add(el, 2);
+  });
+  return zones;
+}
+function chipHitsZones(box, zones){
+  var i;
+  for(i=0;i<zones.length;i++) if(hits(box, zones[i], 2)) return true;
+  return false;
+}
+function chipInsideFeltBox(x, y, w, h, felt){
+  var pts=[[x-w/2,y-h/2],[x+w/2,y-h/2],[x-w/2,y+h/2],[x+w/2,y+h/2],[x,y]], i, nx, ny;
+  for(i=0;i<pts.length;i++){
+    nx=(pts[i][0]-felt.cx)/Math.max(1, felt.rx-1);
+    ny=(pts[i][1]-felt.cy)/Math.max(1, felt.ry-1);
+    if(nx*nx+ny*ny>0.99) return false;
+  }
+  return true;
+}
+function spotOnInner(felt, ang, k){
+  return {x:felt.cx+Math.cos(ang)*felt.rx*k, y:felt.cy+Math.sin(ang)*felt.ry*k};
+}
+function resolveSpot(felt, ang, w, h, zones, startK){
+  var k, spot, box, tang, side, tx, ty, trial;
+  tx=-Math.sin(ang); ty=Math.cos(ang);
+  for(k=startK; k<=0.901; k+=0.03){
+    spot=spotOnInner(felt, ang, k);
+    box=rectOf(spot.x, spot.y, w, h);
+    if(chipInsideFeltBox(spot.x, spot.y, w, h, felt) && !chipHitsZones(box, zones)) return {x:spot.x, y:spot.y, k:k};
+    for(tang=4; tang<=22; tang+=2){
+      for(side=-1; side<=1; side+=2){
+        trial={x:spot.x+tx*tang*side, y:spot.y+ty*tang*side};
+        box=rectOf(trial.x, trial.y, w, h);
+        if(chipInsideFeltBox(trial.x, trial.y, w, h, felt) && !chipHitsZones(box, zones)) return {x:trial.x, y:trial.y, k:k};
+      }
+    }
+  }
+  for(k=startK; k>=0.42; k-=0.03){
+    spot=spotOnInner(felt, ang, k);
+    box=rectOf(spot.x, spot.y, w, h);
+    if(chipInsideFeltBox(spot.x, spot.y, w, h, felt) && !chipHitsZones(box, zones)) return {x:spot.x, y:spot.y, k:k};
+  }
+  spot=spotOnInner(felt, ang, 0.78);
+  return {x:spot.x, y:spot.y, k:0.78};
+}
+function legalChipSpot(felt, x, y, w, h, zones){
+  var nx=(x-felt.cx)/Math.max(1, felt.rx-2), ny=(y-felt.cy)/Math.max(1, felt.ry-2);
+  if(nx*nx+ny*ny>0.96) return false;
+  var box=rectOf(x, y, w, h), i, gap;
+  for(i=0;i<zones.length;i++){
+    gap=Math.max(0, Math.max(zones[i].l-box.r, box.l-zones[i].r), Math.max(zones[i].t-box.b, box.t-zones[i].b));
+    if(box.l<zones[i].r && zones[i].l<box.r && box.t<zones[i].b && zones[i].t<box.b) return false;
+    if(gap<2 && !(box.r<=zones[i].l || zones[i].r<=box.l || box.b<=zones[i].t || zones[i].b<=box.t)) return false;
+  }
+  return !chipHitsZones(box, zones);
+}
+function spotOnSeatLine(felt, seat, w, h, zones){
+  var sx=seat.x, sy=seat.y;
+  var vx=felt.cx-sx, vy=felt.cy-sy, len=Math.hypot(vx, vy)||1;
+  var ux=vx/len, uy=vy/len, px=-uy, py=ux;
+  var frac, off, side, x, y;
+  for(off=0; off<=24; off+=1){
+    for(frac=0.10; frac<=0.90; frac+=0.02){
+      for(side=-1; side<=1; side+=2){
+        if(off===0 && side<0) continue;
+        x=sx+ux*len*frac+px*off*side;
+        y=sy+uy*len*frac+py*off*side;
+        var along=((x-sx)*vx+(y-sy)*vy)/(len*len);
+        var perp=Math.abs((x-sx)*vy-(y-sy)*vx)/len;
+        if(along<0.06 || along>0.94 || perp>23.5) continue;
+        if(legalChipSpot(felt, x, y, w, h, zones)) return {x:x, y:y, k:frac};
+      }
+    }
+  }
+  return null;
+}
+function heroBetSpot(wrap, felt, chipW, chipH, zones){
+  var hero=wrap.querySelector('.seat.hero');
+  var wrapBox=wrap.getBoundingClientRect();
+  var cards=hero?hero.querySelectorAll('.hole .card'):[];
+  var top=felt.cy+felt.ry-chipH, cx=felt.cx, i, r;
+  if(cards.length){
+    top=1e9;
+    for(i=0;i<cards.length;i++){
+      r=cards[i].getBoundingClientRect();
+      if(r.height<1) continue;
+      top=Math.min(top, r.top-wrapBox.top);
+      cx=r.left-wrapBox.left+r.width/2;
+    }
+    if(cards.length>1){
+      var a=cards[0].getBoundingClientRect(), b=cards[cards.length-1].getBoundingClientRect();
+      cx=((a.left+b.right)/2)-wrapBox.left;
+    }
+  }
+  var spot={x:cx, y:top-chipH/2-5, k:0.62};
+  var box=rectOf(spot.x, spot.y, chipW, chipH);
+  if(chipInsideFeltBox(spot.x, spot.y, chipW, chipH, felt) && !chipHitsZones(box, zones)) return spot;
+  spot.y=Math.max(felt.cy-felt.ry+chipH/2+3, Math.min(spot.y, top-chipH/2-5));
+  if(!chipInsideFeltBox(spot.x, spot.y, chipW, chipH, felt) || chipHitsZones(rectOf(spot.x, spot.y, chipW, chipH), zones)){
+    return resolveSpot(felt, Math.PI/2, chipW, chipH, zones, 0.5);
+  }
+  return spot;
+}
+function computeBetCache(wrap, seats, geom){
+  var felt=geom.felt;
+  var zones=exclusionZones(wrap);
+  var chipW=window.innerHeight<700?46:58, chipH=window.innerHeight<700?14:20;
+  var bets=[], k, ang, spot;
+  for(k=0;k<seats.length;k++){
+    ang=geom.angs[k];
+    if(k===0) spot=heroBetSpot(wrap, felt, chipW, chipH, zones);
+    else spot=spotOnSeatLine(felt, geom.centers[k], chipW, chipH, zones) || resolveSpot(felt, ang, chipW, chipH, zones, 0.72);
+    bets[k]=spot;
+    zones.push(rectOf(spot.x, spot.y, chipW, chipH));
+  }
+  geom.bets=bets;
+  geom.chipW=chipW;
+  geom.chipH=chipH;
+  geom.pucks={};
+}
+function puckSpot(wrap, seats, geom, buttonK){
+  if(geom.pucks && geom.pucks[buttonK]) return geom.pucks[buttonK];
+  var felt=geom.felt;
+  var bet=geom.bets[buttonK]||spotOnInner(felt, geom.angs[buttonK]||Math.PI/2, 0.72);
+  var ang=geom.angs[buttonK]||Math.PI/2;
+  var tx=-Math.sin(ang), ty=Math.cos(ang);
+  var chipW=geom.chipW||46;
+  var leftN=geom.angs[(buttonK+seats.length-1)%seats.length];
+  var rightN=geom.angs[(buttonK+1)%seats.length];
+  var side=Math.abs(ang-leftN)<Math.abs(ang-rightN)?1:-1;
+  var puck={x:bet.x+tx*chipW*side, y:bet.y+ty*chipW*side};
+  var zones=exclusionZones(wrap);
+  var i;
+  for(i=0;i<geom.bets.length;i++) if(geom.bets[i]) zones.push(rectOf(geom.bets[i].x, geom.bets[i].y, geom.chipW, geom.chipH));
+  var box=rectOf(puck.x, puck.y, 22, 22);
+  if(!chipInsideFeltBox(puck.x, puck.y, 22, 22, felt) || chipHitsZones(box, zones)){
+    var found=false, step, tang, trySpot, s;
+    for(step=bet.k||0.72; step<=0.901 && !found; step+=0.03){
+      trySpot=spotOnInner(felt, ang, step);
+      for(tang=chipW; tang<=chipW+16 && !found; tang+=4){
+        for(s=-1; s<=1 && !found; s+=2){
+          puck={x:trySpot.x+tx*tang*s, y:trySpot.y+ty*tang*s};
+          box=rectOf(puck.x, puck.y, 22, 22);
+          if(chipInsideFeltBox(puck.x, puck.y, 22, 22, felt) && !chipHitsZones(box, zones)) found=true;
+        }
+      }
+    }
+    if(!found) puck=resolveSpot(felt, ang, 22, 22, zones, 0.72);
+  }
+  if(!geom.pucks) geom.pucks={};
+  geom.pucks[buttonK]=puck;
+  return puck;
+}
+function placedBoxes(wrap){
+  var wrapBox=wrap.getBoundingClientRect(), out=[];
+  Array.prototype.forEach.call(wrap.querySelectorAll(':scope > .chip'), function(el){
+    var r=el.getBoundingClientRect();
+    if(r.width>1) out.push({l:r.left-wrapBox.left, t:r.top-wrapBox.top, r:r.right-wrapBox.left, b:r.bottom-wrapBox.top});
+  });
+  return out;
+}
+function placeCachedBets(wrap, st, order, seats, geom){
+  if(!geom.bets) computeBetCache(wrap, seats, geom);
+  var buttonK=-1;
+  order.forEach(function(player, idx){
+    if(player.i===st.button) buttonK=idx;
+    if(!(player.bet>0) || st.phase==='done') return;
+    var chipEl=document.createElement('div');
+    chipEl.className='chip'+(st.streetAggressor===player.i && st.phase==='betting'?' agg':'');
+    chipEl.innerHTML='<span class="caschip '+chipClass(player.bet)+'"></span><span class="betamt">'+money(player.bet)+'</span>';
+    wrap.appendChild(chipEl);
+    var cw=chipEl.offsetWidth||geom.chipW, ch=chipEl.offsetHeight||geom.chipH;
+    var zonesNow=exclusionZones(wrap).concat(placedBoxes(wrap));
+    var spot=idx===0 ? heroBetSpot(wrap, geom.felt, cw, ch, zonesNow) : geom.bets[idx];
+    if(!spot || !legalChipSpot(geom.felt, spot.x, spot.y, cw, ch, zonesNow)){
+      spot=spotOnSeatLine(geom.felt, geom.centers[idx], cw, ch, zonesNow);
+      if(!spot) spot=resolveSpot(geom.felt, geom.angs[idx]||Math.PI/2, cw, ch, zonesNow, idx===0?0.5:0.72);
+    }
+    geom.bets[idx]=spot;
+    chipEl.style.left=Math.round(spot.x)+'px';
+    chipEl.style.top=Math.round(spot.y)+'px';
+    chipEl.setAttribute('data-seat', String(idx));
+  });
+  if(buttonK<0 || st.phase==='done') return;
+  var d=document.createElement('div');
+  d.className='dbtn'; d.title='Dealer button'; d.textContent='D';
+  wrap.appendChild(d);
+  var puck=puckSpot(wrap, seats, geom, buttonK);
+  d.style.left=Math.round(puck.x)+'px';
+  d.style.top=Math.round(puck.y)+'px';
+  d.setAttribute('data-seat', String(buttonK));
 }
 function clampSeatsAboveRail(wrap, seats){
   if(!wrap||!seats) return;
@@ -2134,180 +2159,6 @@ function placeChipsOnSeatLines(wrap){
     hard.push(rectOf(best.x, best.y, w, h));
   });
 }
-function tableGeomKey(wrap, seats){
-  var felt=$('felt');
-  var board=$('board'), pot=$('potBox');
-  return [window.innerWidth, window.innerHeight, wrap.clientWidth, wrap.clientHeight, seats.length, felt?felt.dataset.key:'', board?Math.round(board.offsetWidth):0, pot&&pot.classList.contains('result')?1:0].join(':');
-}
-function exclusionZones(wrap){
-  var wrapBox=wrap.getBoundingClientRect();
-  var zones=[];
-  function add(el, pad){
-    if(!el) return;
-    var r=el.getBoundingClientRect();
-    if(r.width<1 || r.height<1) return;
-    zones.push({l:r.left-wrapBox.left-pad, t:r.top-wrapBox.top-pad, r:r.right-wrapBox.left+pad, b:r.bottom-wrapBox.top+pad});
-  }
-  add($('board'), 3);
-  add($('potBox'), 3);
-  Array.prototype.forEach.call(wrap.querySelectorAll('.seat:not(.hero) .plate, .seat:not(.hero) .tag'), function(el){
-    if(el.classList.contains('tag') && !el.textContent.trim()) return;
-    add(el, 2);
-  });
-  var hero=wrap.querySelector('.seat.hero');
-  if(hero){
-    add(hero.querySelector('.plate'), 3);
-    Array.prototype.forEach.call(hero.querySelectorAll('.hole .card'), function(card){ add(card, 3); });
-  }
-  return zones;
-}
-function chipHitsZones(box, zones){
-  var i;
-  for(i=0;i<zones.length;i++) if(hits(box, zones[i], 0)) return true;
-  return false;
-}
-function chipInsideFeltBox(x, y, w, h, felt){
-  var pts=[[x-w/2,y-h/2],[x+w/2,y-h/2],[x-w/2,y+h/2],[x+w/2,y+h/2],[x,y]], i, nx, ny;
-  for(i=0;i<pts.length;i++){
-    nx=(pts[i][0]-felt.cx)/Math.max(1, felt.rx-2);
-    ny=(pts[i][1]-felt.cy)/Math.max(1, felt.ry-2);
-    if(nx*nx+ny*ny>0.98) return false;
-  }
-  return true;
-}
-function spotOnInner(felt, ang, k){
-  return {x:felt.cx+Math.cos(ang)*felt.rx*k, y:felt.cy+Math.sin(ang)*felt.ry*k};
-}
-function resolveSpot(felt, ang, w, h, zones, startK){
-  var k, spot, box, tang, side, tx, ty, trial;
-  tx=-Math.sin(ang); ty=Math.cos(ang);
-  for(k=startK; k<=0.901; k+=0.03){
-    spot=spotOnInner(felt, ang, k);
-    box=rectOf(spot.x, spot.y, w, h);
-    if(chipInsideFeltBox(spot.x, spot.y, w, h, felt) && !chipHitsZones(box, zones)) return {x:spot.x, y:spot.y, k:k};
-    for(tang=4; tang<=22; tang+=2){
-      for(side=-1; side<=1; side+=2){
-        trial={x:spot.x+tx*tang*side, y:spot.y+ty*tang*side};
-        box=rectOf(trial.x, trial.y, w, h);
-        if(chipInsideFeltBox(trial.x, trial.y, w, h, felt) && !chipHitsZones(box, zones)) return {x:trial.x, y:trial.y, k:k};
-      }
-    }
-  }
-  spot=spotOnInner(felt, ang, Math.min(0.9, Math.max(startK, 0.72)));
-  return {x:spot.x, y:spot.y, k:0.9};
-}
-function computeTableGeometry(wrap, seats){
-  var felt=feltEllipse(wrap);
-  var wrapBox=wrap.getBoundingClientRect();
-  var zones=exclusionZones(wrap);
-  var chipW=window.innerHeight<700?42:58, chipH=window.innerHeight<700?14:20;
-  var bets=[], angs=[], k=0, seat, plate, pr, sx, sy, ang, spot, heroCards, heroTop, hx;
-  for(k=0;k<seats.length;k++){
-    seat=seats[k];
-    plate=seat.querySelector('.plate');
-    pr=plate.getBoundingClientRect();
-    sx=pr.left-wrapBox.left+pr.width/2;
-    sy=pr.top-wrapBox.top+pr.height/2;
-    ang=Math.atan2(sy-felt.cy, sx-felt.cx);
-    angs[k]=ang;
-    if(k===0){
-      heroCards=seat.querySelectorAll('.hole .card');
-      heroTop=sy;
-      hx=felt.cx;
-      if(heroCards.length){
-        var hr=heroCards[0].getBoundingClientRect(), hi, cr;
-        heroTop=hr.top;
-        for(hi=1;hi<heroCards.length;hi++){
-          cr=heroCards[hi].getBoundingClientRect();
-          if(cr.top<hr.top) heroTop=cr.top;
-        }
-        heroTop=heroTop-wrapBox.top;
-        hx=sx;
-      }
-      spot={x:hx, y:heroTop-chipH/2-4, k:0.72};
-      if(!chipInsideFeltBox(spot.x, spot.y, chipW, chipH, felt) || chipHitsZones(rectOf(spot.x, spot.y, chipW, chipH), zones)){
-        spot=resolveSpot(felt, ang, chipW, chipH, zones, 0.55);
-      }
-    } else {
-      var plateBox={l:pr.left-wrapBox.left-2, t:pr.top-wrapBox.top-2, r:pr.right-wrapBox.left+2, b:pr.bottom-wrapBox.top+2};
-      var startK=0.72, probe;
-      for(probe=0.5; probe<=0.9; probe+=0.02){
-        var trial=spotOnInner(felt, ang, probe);
-        if(chipInsideFeltBox(trial.x, trial.y, chipW, chipH, felt) && !chipHitsZones(rectOf(trial.x, trial.y, chipW, chipH), [plateBox])){ startK=Math.max(0.62, probe); break; }
-      }
-      spot=resolveSpot(felt, ang, chipW, chipH, zones, startK);
-    }
-    bets[k]=spot;
-    zones.push(rectOf(spot.x, spot.y, chipW, chipH));
-  }
-  return {key:tableGeomKey(wrap, seats), felt:felt, angs:angs, bets:bets, chipW:chipW, chipH:chipH};
-}
-function forceClearChip(chipEl, geom, idx, zones, wrap){
-  var w=chipEl.offsetWidth||geom.chipW, h=chipEl.offsetHeight||geom.chipH;
-  var x=parseFloat(chipEl.style.left)||0, y=parseFloat(chipEl.style.top)||0;
-  if(chipInsideFeltBox(x, y, w, h, geom.felt) && !chipHitsZones(rectOf(x, y, w, h), zones)) return;
-  var ang=geom.angs[idx]||Math.PI/2;
-  var spot=resolveSpot(geom.felt, ang, w, h, zones, 0.55);
-  chipEl.style.left=Math.round(spot.x)+'px';
-  chipEl.style.top=Math.round(spot.y)+'px';
-}
-function placeTableGeometry(wrap, st, order, seats){
-  var key=tableGeomKey(wrap, seats);
-  if(!placeTableGeometry.cache || placeTableGeometry.cache.key!==key) placeTableGeometry.cache=computeTableGeometry(wrap, seats);
-  var geom=placeTableGeometry.cache;
-  var zones=exclusionZones(wrap);
-  var placed=[], k, p, chipEl, spot, d, buttonK=-1, puck, tang, side, ang, tx, ty, box, trySpot, step;
-  order.forEach(function(player, idx){
-    if(player.i===st.button) buttonK=idx;
-    if(!(player.bet>0) || st.phase==='done') return;
-    chipEl=document.createElement('div');
-    chipEl.className='chip'+(st.streetAggressor===player.i && st.phase==='betting'?' agg':'');
-    chipEl.innerHTML='<span class="caschip '+chipClass(player.bet)+'"></span><span class="betamt">'+money(player.bet)+'</span>';
-    wrap.appendChild(chipEl);
-    spot=resolveSpot(geom.felt, geom.angs[idx]||Math.PI/2, chipEl.offsetWidth||geom.chipW, chipEl.offsetHeight||geom.chipH, zones.concat(placed), idx===0?0.5:0.62);
-    if(idx===0 && geom.bets[0]) spot=geom.bets[0];
-    chipEl.style.left=Math.round(spot.x)+'px';
-    chipEl.style.top=Math.round(spot.y)+'px';
-    chipEl.setAttribute('data-seat', String(idx));
-    geom.bets[idx]=spot;
-    forceClearChip(chipEl, geom, idx, zones.concat(placed), wrap);
-    placed.push(rectOf(parseFloat(chipEl.style.left), parseFloat(chipEl.style.top), chipEl.offsetWidth||geom.chipW, chipEl.offsetHeight||geom.chipH));
-  });
-  if(buttonK<0 || st.phase==='done') return;
-  d=document.createElement('div');
-  d.className='dbtn'; d.title='Dealer button'; d.textContent='D';
-  wrap.appendChild(d);
-  spot=geom.bets[buttonK]||spotOnInner(geom.felt, geom.angs[buttonK]||Math.PI/2, 0.72);
-  ang=geom.angs[buttonK]||Math.PI/2;
-  tx=-Math.sin(ang); ty=Math.cos(ang);
-  var chipW=geom.chipW;
-  var leftN=geom.angs[(buttonK+seats.length-1)%seats.length];
-  var rightN=geom.angs[(buttonK+1)%seats.length];
-  side=Math.abs(ang-leftN)<Math.abs(ang-rightN)?1:-1;
-  puck={x:spot.x+tx*chipW*side, y:spot.y+ty*chipW*side};
-  box=rectOf(puck.x, puck.y, d.offsetWidth||22, d.offsetHeight||22);
-  var puckZones=zones.concat(placed);
-  Array.prototype.forEach.call(wrap.querySelectorAll('.seat .plate'), function(plate){
-    var r=plate.getBoundingClientRect(), wr=wrap.getBoundingClientRect();
-    puckZones.push({l:r.left-wr.left-2, t:r.top-wr.top-2, r:r.right-wr.left+2, b:r.bottom-wr.top+2});
-  });
-  if(!chipInsideFeltBox(puck.x, puck.y, d.offsetWidth||22, d.offsetHeight||22, geom.felt) || chipHitsZones(box, puckZones)){
-    var found=false;
-    for(step=0.72; step<=0.901 && !found; step+=0.03){
-      trySpot=spotOnInner(geom.felt, ang, step);
-      for(tang=chipW; tang<=chipW+16 && !found; tang+=4){
-        for(side=-1; side<=1 && !found; side+=2){
-          puck={x:trySpot.x+tx*tang*side, y:trySpot.y+ty*tang*side};
-          box=rectOf(puck.x, puck.y, d.offsetWidth||22, d.offsetHeight||22);
-          if(chipInsideFeltBox(puck.x, puck.y, d.offsetWidth||22, d.offsetHeight||22, geom.felt) && !chipHitsZones(box, puckZones)) found=true;
-        }
-      }
-    }
-  }
-  d.style.left=Math.round(puck.x)+'px';
-  d.style.top=Math.round(puck.y)+'px';
-  d.setAttribute('data-seat', String(buttonK));
-}
 function lockPlayFrame(force){
   var play=$('play');
   if(!play||play.classList.contains('hidden')) return;
@@ -3144,6 +2995,7 @@ function bind(){
     var wrap=$('tableWrap');
     if(wrap) wrap.classList.remove('tight');
     lockPlayFrame.cache=null;
+    layoutSeats.cache=null;
     if(S && $('play') && !$('play').classList.contains('hidden')){
       lockPlayFrame(true);
       renderTable();
