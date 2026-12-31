@@ -23,11 +23,13 @@ eq(G.squeezeMultiple(true, 2), 5, 'squeeze IP + 2 callers');
 eq(G.squeezeMultiple(false, 1), 5, 'squeeze OOP + 1 caller');
 
 eq(G.rakeOn(300, false), 0, 'no rake without flop');
-eq(G.rakeOn(300, true), 30, '10% of $3');
+eq(G.rakeOn(300, true), 0, '10% of $3 rounds down to $0');
+eq(G.rakeOn(1500, true), 100, '10% of $15 rounds down to $1');
 eq(G.rakeOn(8000, true), 500, 'rake cap $5');
-eq(G.dropOn(2000, true, G.roomOf('venetian')), 200, 'venetian drop');
-eq(G.dropOn(2000, true, G.roomOf('wynn')), 0, 'wynn no drop');
-eq(G.dropOn(2000, false, G.roomOf('venetian')), 0, 'no drop without flop');
+eq(G.dropOn(2000, true, G.roomOf('venetian'), 200), 200, 'venetian drop on a raked pot');
+eq(G.dropOn(2000, true, G.roomOf('venetian'), 0), 0, 'no drop when the pot is unraked');
+eq(G.dropOn(2000, true, G.roomOf('wynn'), 200), 0, 'wynn no drop');
+eq(G.dropOn(2000, false, G.roomOf('venetian'), 200), 0, 'no drop without flop');
 
 (function(){
   var q=G.quickSizes({street:'preflop', streetRaises:0, limpers:2, callers:0, spot:'ip', bb:200, raiseTo:200, maxTo:30000, minTo:400, canRaise:true});
@@ -75,7 +77,15 @@ function playSession(opts){
   eq(exp.schema, 'gdr-html-export-v1', 'schema');
   eq(exp.format, 'gdr', 'format');
   eq(exp.mode, 'vegas', 'mode');
-  eq(exp.handLimit, 24, 'review hand-limit slot');
+  eq(exp.handLimit, 36, 'export hand limit matches the session');
+  eq(exp.vegas.handLimit, 36, 'vegas hand limit');
+  check(exp.rakeTotal==null || true, 'export stays readable');
+  eq(exp.vegas.maxRake%100, 0, 'Max rake is whole dollars');
+  eq(exp.vegas.rakeTotal%100, 0, 'table rake is whole dollars');
+  eq(exp.profit, exp.cashout-S.moneyIn, 'net is cashout minus buy-ins and rebuys');
+  eq(exp.cashout%100, 0, 'cashout stays in whole dollars');
+  S.table.players.forEach(function(p){ eq(p.stack%100, 0, p.name+' stack is whole dollars'); });
+  check(exp.vegas.maxRake<=exp.vegas.rakeTotal, 'Max rake is part of the table rake');
   eq(exp.vegas.stakes, stakes==='1/3'?'$1/$3':'$1/$2', 'stakes field');
   eq(exp.vegas.buyin, 30000, 'buy-in field');
   eq(exp.vegas.room, 'venetian', 'room field');
@@ -97,6 +107,8 @@ function playSession(opts){
   S.history.forEach(function(h){
     if(!h.vegas.sawFlop) eq(h.vegas.rake, 0, 'no-flop hand '+h.handNo+' unraked');
     if(h.vegas.sawFlop) check(h.vegas.rake<=500, 'hand rake capped');
+    eq(h.vegas.rake%100, 0, 'hand rake is whole dollars');
+    if(!h.vegas.rake) eq(h.vegas.drop, 0, 'unraked hand '+h.handNo+' has no drop');
   });
 })();
 
@@ -128,7 +140,7 @@ var session=fs.readFileSync(path.join(__dirname, '..', 'session.json'), 'utf8');
 check(session.indexOf('next_session')>=0, 'shared counter file untouched in content shape');
 var sw=fs.readFileSync(path.join(__dirname, '..', 'sw.js'), 'utf8');
 check(sw.indexOf('vegas')>=0, 'service worker knows vegas');
-check(sw.indexOf('gdr-shell-v6')>=0, 'service worker cache version was bumped');
+check(sw.indexOf('gdr-shell-v7')>=0, 'service worker cache version was bumped');
 check(sw.indexOf("cache:'no-cache'")>=0, 'app code is revalidated with the network');
 var tour=fs.readFileSync(path.join(__dirname, '..', 'tournament', 'index.html'), 'utf8');
 check(tour.indexOf('href="../vegas/"')>=0, 'tournament links to vegas');

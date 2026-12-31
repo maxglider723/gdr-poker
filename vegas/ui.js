@@ -25,6 +25,9 @@ function chipClass(cents){
   if(d>=5) return 'r';
   return 'w';
 }
+function stackHTML(cents, bb){
+  return '<span class="caschip '+chipClass(cents)+'" aria-hidden="true"></span>'+money(cents)+(bb!=null?' <small>'+esc(bb)+'</small>':'');
+}
 function actionVerb(last){
   if(!last) return '';
   if(/^All-in/.test(last)) return 'All-in';
@@ -47,18 +50,41 @@ function heroLabel(hole, board){
 function rectOf(x,y,w,h){ return {l:x-w/2,t:y-h/2,r:x+w/2,b:y+h/2}; }
 function hits(a,b,gap){ gap=gap||0; return a.l<b.r+gap && b.l<a.r+gap && a.t<b.b+gap && b.t<a.b+gap; }
 function seatCenters(n, W, H, sizes){
-  var pad=3, i, out=[], m=n-1;
+  var pad=2, i, out=[], m=n-1;
   var sw=0, sh=0;
   for(i=1;i<n;i++){ sw=Math.max(sw, sizes[i].w); sh=Math.max(sh, sizes[i].h); }
-  if(!sw) sw=90; if(!sh) sh=72;
+  if(!sw) sw=78; if(!sh) sh=58;
   var hh=sizes[0]?sizes[0].h:sh;
-  var xL=pad+sw/2, xR=Math.max(xL+8, W-pad-sw/2), yT=pad+sh/2, yB=Math.max(yT+8, H-pad-hh/2);
+  var xL=pad+sw/2, xR=Math.max(xL+8, W-pad-sw/2);
+  var yT=pad+sh/2, yB=Math.max(yT+8, H-pad-hh-sh*0.15);
   out[0]={x:W/2, y:H-pad-hh/2};
-  var cx=(xL+xR)/2, cy=(yT+yB)/2, rx=(xR-xL)/2, ry=(yB-yT)/2;
+  var slots9=[
+    [0.00, 0.00],
+    [0.02, 0.78],
+    [0.02, 0.50],
+    [0.02, 0.22],
+    [0.28, 0.02],
+    [0.72, 0.02],
+    [0.98, 0.22],
+    [0.98, 0.50],
+    [0.98, 0.78]
+  ];
+  var slots10=[
+    [0.00, 0.00],
+    [0.02, 0.80],
+    [0.02, 0.56],
+    [0.02, 0.32],
+    [0.18, 0.04],
+    [0.50, 0.00],
+    [0.82, 0.04],
+    [0.98, 0.32],
+    [0.98, 0.56],
+    [0.98, 0.80]
+  ];
+  var slots=n>=10?slots10:slots9;
   for(i=1;i<=m;i++){
-    var t=Math.PI/2 + (i/(m+1))*Math.PI*2;
-    if(m>=9) t=Math.PI/2 + (i-0.5)/m*Math.PI*2;
-    out[i]={x:cx+Math.cos(t)*rx, y:cy+Math.sin(t)*ry};
+    var s=slots[Math.min(i, slots.length-1)];
+    out[i]={x:xL+s[0]*(xR-xL), y:yT+s[1]*(yB-yT)};
   }
   return out;
 }
@@ -202,14 +228,14 @@ function renderTable(){
       var hn=p.inHand&&p.folded?'Folded':heroLabel(p.hole, st.board);
       inner='<div class="hole hero-cards">'+hc+'</div><div class="hero-col"><div class="plate">'+
         '<div class="hero-hand">'+esc(hn)+'</div><div class="nm">Max</div>'+
-        '<div class="meta"><span class="pos">'+esc(pos)+'</span><span class="stk">'+money(p.stack)+' <small>'+esc(bb)+'</small></span></div></div>'+
+        '<div class="meta"><span class="pos">'+esc(pos)+'</span><span class="stk">'+stackHTML(p.stack, bb)+'</span></div></div>'+
         (win?'<div class="tag win">Wins</div>':'')+'</div>';
     } else {
       if(p.inHand&&!p.folded){
         inner+=faceUp?'<div class="hole shown">'+p.hole.map(function(c){ return cardHTML(c, win?'win':''); }).join('')+'</div>':'<div class="hole mini">'+cardHTML(null)+cardHTML(null)+'</div>';
       } else inner+='<div class="hole empty"></div>';
       inner+='<div class="plate"><div class="pos">'+esc(pos)+'</div><div class="nm" title="'+esc(p.name)+'">'+esc(p.name)+'</div>'+
-        '<div class="stk">'+money(p.stack)+'<small>'+esc(bb)+'</small></div></div>';
+        '<div class="stk">'+stackHTML(p.stack, bb)+'</div></div>';
       if(win) inner+='<div class="tag win">Wins</div>';
       else if(verb && p.inHand && st.phase!=='done') inner+='<div class="tag'+(verb==='All-in'?' allin':verb==='Raise'||verb==='Bet'?' agg':'')+'">'+esc(verb)+'</div>';
     }
@@ -268,27 +294,79 @@ function layoutSeats(st, order){
     el.style.top=(y-h/2)+'px';
     centers[k]={x:x, y:y};
   });
+  var sep=0;
+  while(sep++<8){
+    var moved=false, i, j;
+    for(i=0;i<n;i++) for(j=i+1;j<n;j++){
+      var ri=rectOf(centers[i].x, centers[i].y, sizes[i].w, sizes[i].h);
+      var rj=rectOf(centers[j].x, centers[j].y, sizes[j].w, sizes[j].h);
+      if(!hits(ri, rj, 2)) continue;
+      var dx=centers[j].x-centers[i].x, dy=centers[j].y-centers[i].y, d=Math.sqrt(dx*dx+dy*dy)||1;
+      var push=3;
+      if(i!==0){ centers[i].x-=dx/d*push; centers[i].y-=dy/d*push; }
+      if(j!==0){ centers[j].x+=dx/d*push; centers[j].y+=dy/d*push; }
+      moved=true;
+    }
+    if(!moved) break;
+    seats.forEach(function(el, k){
+      var w=sizes[k].w, h=sizes[k].h;
+      centers[k].x=Math.min(Math.max(centers[k].x, w/2+1), TW-w/2-1);
+      centers[k].y=Math.min(Math.max(centers[k].y, h/2+1), TH-h/2-1);
+      el.style.left=(centers[k].x-w/2)+'px';
+      el.style.top=(centers[k].y-h/2)+'px';
+    });
+  }
   var pot=$('potBox'), board=$('board');
   var topB=0, botT=TH;
   centers.forEach(function(c, k){
     var r=rectOf(c.x, c.y, sizes[k].w, sizes[k].h);
-    if(r.t<TH*0.28) topB=Math.max(topB, r.b);
-    if(r.b>TH*0.72) botT=Math.min(botT, r.t);
+    if(r.t<TH*0.34) topB=Math.max(topB, r.b);
+    if(r.b>TH*0.66) botT=Math.min(botT, r.t);
   });
-  var bh=board.offsetHeight||60, ph=pot.offsetHeight||28;
-  var cy=topB+(botT-topB)*0.42;
-  board.style.left=(TW/2)+'px'; board.style.top=Math.round(cy)+'px';
-  pot.style.left=(TW/2)+'px'; pot.style.top=Math.round(cy+bh/2+8+ph/2)+'px';
-  var potR=rectOf(TW/2, parseFloat(pot.style.top)||TH/2, pot.offsetWidth||70, pot.offsetHeight||28);
-  var boardR=rectOf(TW/2, parseFloat(board.style.top)||TH/2, board.offsetWidth||180, board.offsetHeight||50);
+  if(botT<=topB+40){ topB=felt.cy-felt.ry*0.35; botT=felt.cy+felt.ry*0.45; }
+  var bh=board.offsetHeight||48, ph=pot.offsetHeight||26;
+  var cy=Math.round((topB+botT)/2 - 8);
+  board.style.left=(TW/2)+'px'; board.style.top=cy+'px';
+  pot.style.left=(TW/2)+'px'; pot.style.top=Math.round(cy+bh/2+6+ph/2)+'px';
+  var potR=rectOf(TW/2, parseFloat(pot.style.top)||TH/2, (pot.offsetWidth||70)+8, (pot.offsetHeight||26)+6);
+  var boardR=rectOf(TW/2, parseFloat(board.style.top)||TH/2, (board.offsetWidth||160)+6, (board.offsetHeight||48)+6);
+  var placed=[potR, boardR];
+  seats.forEach(function(el, k){
+    placed.push(rectOf(centers[k].x, centers[k].y, sizes[k].w, sizes[k].h));
+  });
+  function clearSpot(x, y, w, h, from){
+    var tries=[[x,y]], k, ang, rad, i, hit, r;
+    for(k=1;k<=14;k++){
+      rad=7*k;
+      for(ang=0;ang<8;ang++){
+        tries.push([x+Math.cos(ang*Math.PI/4)*rad, y+Math.sin(ang*Math.PI/4)*rad]);
+      }
+    }
+    if(from){
+      tries.push([from.x+(felt.cx-from.x)*0.42, from.y+(felt.cy-from.y)*0.42]);
+      tries.push([from.x+(felt.cx-from.x)*0.62, from.y+(felt.cy-from.y)*0.62]);
+      tries.push([felt.cx+(from.x-felt.cx)*0.55, felt.cy+(from.y-felt.cy)*0.55]);
+    }
+    for(k=0;k<tries.length;k++){
+      x=Math.min(Math.max(tries[k][0], w/2+1), TW-w/2-1);
+      y=Math.min(Math.max(tries[k][1], h/2+1), TH-h/2-1);
+      r=rectOf(x, y, w, h); hit=false;
+      for(i=0;i<placed.length;i++){ if(hits(r, placed[i], 6)){ hit=true; break; } }
+      if(!hit){ placed.push(r); return {x:x, y:y}; }
+    }
+    if(from){
+      x=from.x+(felt.cx-from.x)*0.5;
+      y=from.y+(felt.cy-from.y)*0.5;
+    }
+    x=Math.min(Math.max(x, w/2+1), TW-w/2-1);
+    y=Math.min(Math.max(y, h/2+1), TH-h/2-1);
+    placed.push(rectOf(x, y, w, h));
+    return {x:x, y:y};
+  }
   order.forEach(function(p, k){
     if(p.i===st.button){
-      var spot=towardFelt(centers[k], sizes[k], felt, 16, 16);
-      var guard=0;
-      while(guard++<10 && (hits(rectOf(spot.x, spot.y, 24, 24), potR, 4) || hits(rectOf(spot.x, spot.y, 24, 24), boardR, 4))){
-        spot.x += (centers[k].x-felt.cx)*0.08;
-        spot.y += (centers[k].y-felt.cy)*0.08;
-      }
+      var spot=towardFelt(centers[k], sizes[k], felt, 28, 28);
+      spot=clearSpot(spot.x, spot.y, 28, 28, centers[k]);
       var d=document.createElement('div');
       d.className='dbtn'; d.title='Dealer button'; d.textContent='D';
       d.style.left=spot.x+'px'; d.style.top=spot.y+'px';
@@ -298,10 +376,11 @@ function layoutSeats(st, order){
       var chipEl=document.createElement('div');
       var agg=st.streetAggressor===p.i && st.phase==='betting';
       chipEl.className='chip'+(agg?' agg':'');
-      chipEl.innerHTML='<i class="'+chipClass(p.bet)+'"></i>'+money(p.bet);
+      chipEl.innerHTML='<span class="caschip '+chipClass(p.bet)+'"></span>'+money(p.bet);
       wrap.appendChild(chipEl);
-      var cw=chipEl.offsetWidth||54, ch=chipEl.offsetHeight||23;
+      var cw=chipEl.offsetWidth||54, ch=chipEl.offsetHeight||22;
       var cs=towardFelt(centers[k], sizes[k], felt, cw, ch);
+      cs=clearSpot(cs.x, cs.y, cw, ch, centers[k]);
       chipEl.style.left=cs.x+'px'; chipEl.style.top=cs.y+'px';
     }
   });
@@ -336,7 +415,7 @@ function renderMeta(){
   var stack=h?h.stack:0;
   $('meta').innerHTML='<div><b>'+esc(S.session)+'</b> '+esc(S.stakes)+'</div>'+
     '<div class="sub">Hand '+Math.min(S.history.length+(S.table.phase==='done'?0:1), S.handLimit)+'/'+S.handLimit+
-    ' · '+money(stack)+' · rake '+money(S.rakeTotal)+'</div>';
+    ' · '+money(stack)+' · rake '+money(S.maxRakeTotal||0)+'</div>';
 }
 function renderTicker(){
   var st=S.table, lines=[];
@@ -422,11 +501,13 @@ function summaryHTML(){
   return '<div class="plist"><div>Hands</div><div>'+S.history.length+' / '+S.handLimit+'</div></div>'+
     '<div class="plist"><div>Stakes · buy-in</div><div>'+esc(S.stakes)+' · '+money(S.buyin)+(S.rebuys?' · '+S.rebuys+' rebuy':'')+'</div></div>'+
     '<div class="plist"><div>Room</div><div>'+esc(S.room.label)+'</div></div>'+
-    '<div class="plist"><div>Rake</div><div>'+money(S.rakeTotal)+'</div></div>'+
-    '<div class="plist"><div>Jackpot drop</div><div>'+money(S.dropTotal)+'</div></div>'+
+    '<div class="plist"><div>Rake you paid</div><div>'+money(S.maxRakeTotal||0)+'</div></div>'+
+    '<div class="plist"><div>Drop you paid</div><div>'+money(S.maxDropTotal||0)+'</div></div>'+
     '<div class="plist"><div>Dealer tips</div><div>'+money(S.tipTotal)+'</div></div>'+
+    '<div class="plist"><div class="mut">Table rake · drop</div><div class="mut">'+money(S.rakeTotal)+' · '+money(S.dropTotal)+'</div></div>'+
     '<div class="plist"><div>Cash out</div><div>'+money(exp.cashout)+'</div></div>'+
-    '<div class="plist"><div>Net</div><div style="color:'+(net>=0?'var(--up)':'var(--down)')+'">'+esc(v.netMoney)+'</div></div>';
+    '<div class="plist"><div>Net</div><div style="color:'+(net>=0?'var(--up)':'var(--down)')+'">'+esc(v.netMoney)+'</div></div>'+
+    '<p class="mut" style="margin:0;font-size:12px">Net is cash-out minus buy-in and rebuys. Rake and drop already left the pots you won.</p>';
 }
 function renderEnd(){
   show('start', false); show('play', false); show('rebuyScreen', false); show('endScreen', true);

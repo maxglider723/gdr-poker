@@ -6,7 +6,6 @@ var E=(typeof GdrVegasEngine!=='undefined')?GdrVegasEngine:require('./engine.js'
 var AI=(typeof GdrVegasAI!=='undefined')?GdrVegasAI:require('./ai.js');
 
 var EXPORT_SCHEMA='gdr-html-export-v1';
-var HAND_LIMIT_SLOT=24;
 var DEFAULT_HANDS=36;
 var DEFAULT_BUYIN=30000;
 var MIN_BUYIN=10000;
@@ -156,42 +155,48 @@ function threeBetMultiple(inPosition){ return inPosition?3:4; }
 
 function rakeOn(pot, sawFlop){
   if(!sawFlop||pot<=0) return 0;
-  return Math.min(RAKE_CAP, Math.floor(pot/10));
+  var dollars=Math.floor(pot/1000);
+  return Math.min(5, dollars)*100;
 }
-function dropOn(pot, sawFlop, room){
-  if(!room||!room.drop||!sawFlop||pot<DROP_AMT) return 0;
+function dropOn(pot, sawFlop, room, rake){
+  if(!room||!room.drop||!sawFlop||!rake||pot-rake<DROP_AMT) return 0;
   return DROP_AMT;
 }
 
 function takeFromWinners(st, amount){
-  if(amount<=0||!st.result) return 0;
+  var out={taken:0, maxPaid:0};
+  if(amount<=0||!st.result) return out;
   var ids=Object.keys(st.result.winnings||{}).map(Number);
-  if(!ids.length) return 0;
-  var left=amount, taken=0, i, share, w;
+  if(!ids.length) return out;
+  var left=Math.floor(amount/100), i, share, w, winShare, totalWin=0;
+  ids.forEach(function(id){ totalWin+=st.result.winnings[id]||0; });
   ids.sort(function(a,b){ return (st.result.winnings[b]||0)-(st.result.winnings[a]||0); });
   for(i=0;i<ids.length&&left>0;i++){
     w=st.players[ids[i]];
-    share=i===ids.length-1?left:Math.min(left, Math.round(amount*((st.result.winnings[ids[i]]||0)/Math.max(1, st.result.pot))));
-    share=Math.min(share, w.stack, left);
-    w.stack-=share; left-=share; taken+=share;
+    winShare=st.result.winnings[ids[i]]||0;
+    share=i===ids.length-1?left:Math.min(left, Math.floor(Math.floor(amount/100)*winShare/Math.max(1, totalWin)));
+    share=Math.min(share, Math.floor(w.stack/100), left);
+    w.stack-=share*100; left-=share; out.taken+=share*100;
+    if(w.name==='Max') out.maxPaid+=share*100;
   }
   if(left>0){
     for(i=0;i<ids.length&&left>0;i++){
       w=st.players[ids[i]];
-      share=Math.min(left, w.stack);
-      w.stack-=share; left-=share; taken+=share;
+      share=Math.min(left, Math.floor(w.stack/100));
+      w.stack-=share*100; left-=share; out.taken+=share*100;
+      if(w.name==='Max') out.maxPaid+=share*100;
     }
   }
-  return taken;
+  return out;
 }
 
 function applyEconomics(S, st){
   var pot=st.result?st.result.pot:E.potTotal(st);
   var sawFlop=st.board&&st.board.length>=3;
   var rake=rakeOn(pot, sawFlop);
-  var drop=dropOn(pot-rake, sawFlop, S.room);
-  var rakeTaken=takeFromWinners(st, rake);
-  var dropTaken=takeFromWinners(st, drop);
+  var drop=dropOn(pot, sawFlop, S.room, rake);
+  var rakeTake=takeFromWinners(st, rake);
+  var dropTake=takeFromWinners(st, drop);
   var tip=0;
   var maxWon=false;
   if(st.result&&st.result.winnings){
@@ -204,15 +209,16 @@ function applyEconomics(S, st){
     hero.stack-=TIP_AMT;
     tip=TIP_AMT;
   }
-  S.rakeTotal+=rakeTaken;
-  S.dropTotal+=dropTaken;
+  S.rakeTotal+=rakeTake.taken;
+  S.dropTotal+=dropTake.taken;
   S.tipTotal+=tip;
+  S.maxRakeTotal=(S.maxRakeTotal||0)+rakeTake.maxPaid;
+  S.maxDropTotal=(S.maxDropTotal||0)+dropTake.maxPaid;
   S.chipsOnTable=chipSum(st);
-  if(rakeTaken) E.hh?null:null;
-  st.hh.push('Rake '+money(rakeTaken)+(sawFlop?'':' (no flop, no rake)'));
-  if(dropTaken) st.hh.push('Jackpot drop '+money(dropTaken));
+  st.hh.push('Rake '+money(rakeTake.taken)+(sawFlop?'':' (no flop, no rake)'));
+  if(dropTake.taken) st.hh.push('Jackpot drop '+money(dropTake.taken));
   if(tip) st.hh.push('Dealer tip '+money(tip));
-  return {pot:pot, sawFlop:sawFlop, rake:rakeTaken, drop:dropTaken, tip:tip, maxWon:maxWon};
+  return {pot:pot, sawFlop:sawFlop, rake:rakeTake.taken, drop:dropTake.taken, tip:tip, maxRake:rakeTake.maxPaid, maxDrop:dropTake.maxPaid, maxWon:maxWon};
 }
 
 function chipSum(st){
@@ -303,7 +309,7 @@ function recordHistory(S, st, econ){
     result:st.result,
     sentence:E.winSentence(st),
     vegas:{
-      rake:econ.rake, drop:econ.drop, tip:econ.tip,
+      rake:econ.rake, drop:econ.drop, tip:econ.tip, maxRake:econ.maxRake, maxDrop:econ.maxDrop,
       sawFlop:econ.sawFlop, pot:econ.pot,
       sb:st.sbAmt, bb:st.bbAmt
     }
@@ -417,7 +423,7 @@ function createSession(opts){
     table:st,
     history:[], decisions:[], decisionSnapshots:[], pendingSnapshot:null,
     status:'hero', complete:false, reason:null,
-    rakeTotal:0, dropTotal:0, tipTotal:0, rebuys:0, refillTotal:0, moneyIn:buyin,
+    rakeTotal:0, dropTotal:0, tipTotal:0, maxRakeTotal:0, maxDropTotal:0, rebuys:0, refillTotal:0, moneyIn:buyin,
     talk:[], log:[], stuck:false, celebrate:false, lastEcon:null, lastSentence:'',
     created:Date.now(), chipsOnTable:seatsN*buyin
   };
@@ -670,7 +676,7 @@ function buildExport(S){
     mode:'vegas',
     session:S.session,
     sessionLabel:S.session,
-    handLimit:HAND_LIMIT_SLOT,
+    handLimit:S.handLimit,
     blinds:{sb:S.sb, bb:S.bb},
     buyin:S.buyin,
     names:st.players.map(function(p){ return p.name; }),
@@ -708,9 +714,13 @@ function buildExport(S){
       rakeTotal:S.rakeTotal,
       dropTotal:S.dropTotal,
       tipTotal:S.tipTotal,
+      maxRake:S.maxRakeTotal||0,
+      maxDrop:S.maxDropTotal||0,
       rakeMoney:money(S.rakeTotal),
       dropMoney:money(S.dropTotal),
       tipMoney:money(S.tipTotal),
+      maxRakeMoney:money(S.maxRakeTotal||0),
+      maxDropMoney:money(S.maxDropTotal||0),
       rebuys:S.rebuys,
       moneyIn:S.moneyIn,
       net:profit,
@@ -752,7 +762,7 @@ function playOut(S, rng, heroDecide){
 }
 
 var api={
-  EXPORT_SCHEMA:EXPORT_SCHEMA, HAND_LIMIT_SLOT:HAND_LIMIT_SLOT, DEFAULT_HANDS:DEFAULT_HANDS,
+  EXPORT_SCHEMA:EXPORT_SCHEMA, DEFAULT_HANDS:DEFAULT_HANDS,
   DEFAULT_BUYIN:DEFAULT_BUYIN, MIN_BUYIN:MIN_BUYIN, MAX_BUYIN:MAX_BUYIN,
   RAKE_CAP:RAKE_CAP, DROP_AMT:DROP_AMT, TIP_AMT:TIP_AMT, BIG_POT:BIG_POT, ROOMS:ROOMS, CAST:CAST,
   makeRng:makeRng, restoreRng:restoreRng, pad3:pad3, money:money, roomOf:roomOf,

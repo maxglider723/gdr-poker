@@ -293,9 +293,10 @@ function showdown(st){
     pt.eligible.forEach(function(i){ if(hands[i].score>best) best=hands[i].score; });
     var ws=pt.eligible.filter(function(i){ return hands[i].score===best; });
     ws.sort(function(a,b){ return ((a-st.button-1+n)%n)-((b-st.button-1+n)%n); });
-    var units=pt.amount, each=Math.floor(units/ws.length), rem=units-each*ws.length;
+    var dollars=Math.floor(pt.amount/100), leftover=pt.amount-dollars*100;
+    var each=Math.floor(dollars/ws.length), rem=dollars-each*ws.length;
     ws.forEach(function(i, k){
-      var amt=each+(k<rem?1:0);
+      var amt=(each+(k<rem?1:0))*100+(k===0?leftover:0);
       winnings[i]=(winnings[i]||0)+amt;
       st.players[i].stack+=amt;
     });
