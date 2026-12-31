@@ -239,7 +239,7 @@ function playSession(opts){
   st.players[3].bet=100; st.players[3].contrib=100; st.players[3].stack=29900; st.players[3].acted=true;
   st.players[4].bet=200; st.players[4].contrib=200; st.players[4].stack=29800; st.players[4].acted=true;
   var w=G.widget(st);
-  check(w.options.length<=6, 'menu stays within six options');
+  check(w.options.length<=7, 'menu stays within seven options');
   check(w.quick.some(function(b){ return b.id==='iso' && b.enabled; }), 'raise over limpers stays on the menu');
   var iso=null; w.quick.forEach(function(b){ if(b.id==='iso') iso=b; });
   eq(iso&&iso.enabled, true, 'widget offers raise over limpers');
@@ -312,7 +312,7 @@ var session=fs.readFileSync(path.join(__dirname, '..', 'session.json'), 'utf8');
 check(session.indexOf('next_session')>=0, 'shared counter file untouched in content shape');
 var sw=fs.readFileSync(path.join(__dirname, '..', 'sw.js'), 'utf8');
 check(sw.indexOf('vegas')>=0, 'service worker knows vegas');
-check(sw.indexOf('gdr-shell-v24')>=0, 'service worker cache version was bumped');
+check(sw.indexOf('gdr-shell-v26')>=0, 'service worker cache version was bumped');
 var vegasHtml=fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
 var vegasUi=fs.readFileSync(path.join(__dirname, 'ui.js'), 'utf8');
 check(vegasHtml.indexOf('radial-gradient(1200px 500px at 50% -10%')<0, 'top page gradient is gone');
@@ -334,7 +334,7 @@ check(vegasHtml.indexOf('#play.framed #tableWrap')>=0 && vegasUi.indexOf('functi
 check(vegasHtml.indexOf('.dbtn{')>=0 && vegasHtml.indexOf('width:22px;height:22px')>=0, 'dealer button is about 22px');
 check(vegasUi.indexOf('class="tbadge"')>=0 && vegasUi.indexOf('avatarSVG')>=0 && vegasHtml.indexOf('.seat .who{display:flex')>=0, 'opponent seats keep a type badge and gender figure');
 check(vegasHtml.indexOf('.abtn{min-height:44px')>=0, 'action buttons keep a 44px tap target');
-check(vegasHtml.indexOf('#ticker{')>=0 && vegasHtml.indexOf('height:38px')>=0, 'table talk log keeps a fixed height');
+check(vegasHtml.indexOf('#ticker{')>=0 && vegasHtml.indexOf('height:44px')>=0, 'table talk log keeps a fixed height');
 check(vegasUi.indexOf('function bannerText')>=0 && vegasUi.indexOf('Split')>=0, 'result banner uses a short whole-dollar line');
 check(vegasUi.indexOf('preventScroll:true')>=0, 'focus calls do not scroll the page');
 check(vegasUi.indexOf('scrollIntoView')<0, 'play UI does not call scrollIntoView');

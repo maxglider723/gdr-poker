@@ -773,12 +773,12 @@ function widget(st){
       }
       return false;
     }
-    while(opts.length>5){ if(!dropFiller()) break; }
+    while(opts.length>6){ if(!dropFiller()) break; }
     opts.push({label:'All-in '+money(p.stack), action:'allin', to:L.maxTo, kind:'allin', danger:true});
   }
   return {
     prompt:(L.toCall?money(L.toCall)+' to call · ':'')+'Pot '+money(L.pot)+' · '+E.bbText(p.stack, bb),
-    options:opts.slice(0, 6),
+    options:opts,
     allowCustom:!!L.canRaise,
     minRaiseTo:L.canRaise?L.minTo:null,
     maxRaiseTo:L.canRaise?L.maxTo:null,

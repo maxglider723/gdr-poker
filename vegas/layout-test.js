@@ -237,6 +237,8 @@ function overlapScript(){
       if(items[i].name!=='board' && hit(items[i].r, rail)) return items[i].name+' hits rail';
       for(j=i+1;j<items.length;j++){
         if(items[i].name.indexOf('chip')===0 && items[j].name.indexOf('chip')===0) continue;
+        var tagOwn=(items[i].name.indexOf('tag ')===0 && items[j].name==='panel '+items[i].name.slice(4)) || (items[j].name.indexOf('tag ')===0 && items[i].name==='panel '+items[j].name.slice(4));
+        if(tagOwn) continue;
         if(hit(items[i].r, items[j].r)) return items[i].name+' overlaps '+items[j].name;
       }
     }
@@ -304,7 +306,8 @@ function overlapScript(){
       if(puckBox.width<19 || puckBox.width>23 || puckBox.height<19 || puckBox.height>23) return 'dealer size '+Math.round(puckBox.width);
     }
     var boardCard=document.querySelector('#board .card, #board .slot');
-    if(boardCard && boardCard.getBoundingClientRect().width<26) return 'board card small '+Math.round(boardCard.getBoundingClientRect().width);
+    var needBoard=(window.innerWidth>=390 && window.innerHeight>=800) || window.innerWidth>=430 ? 40 : 34;
+    if(boardCard && boardCard.getBoundingClientRect().width<needBoard) return 'board card small '+Math.round(boardCard.getBoundingClientRect().width);
     return '';
   };
 }
@@ -322,12 +325,11 @@ async function checkPanelRows(browser, base, width, height){
   for(var i=0;i<counts.length;i++){
     await page.evaluate(function(rows){
       var box=document.getElementById('controls');
-      var html='';
-      if(rows>=5) html+='<div class="quick"><button type="button" class="abtn bet" disabled>Raise over limpers</button><button type="button" class="abtn bet">3-bet $51</button></div>';
+      var html='<div class="quick"><button type="button" class="abtn bet'+(rows>=5?'':' slot')+'"'+(rows>=5?'':' disabled')+'>Raise over limpers</button><button type="button" class="abtn bet'+(rows>=5?'':' slot')+'"'+(rows>=5?'':' disabled')+'>3-bet $51</button></div>';
       html+='<div class="acts"><button type="button" class="abtn fold">Fold</button><button type="button" class="abtn call">Call $17</button></div>';
-      if(rows>=4) html+='<div class="acts"><button type="button" class="abtn bet">Raise to $32 (~1/3)</button><button type="button" class="abtn bet">Raise to $54 (pot)</button></div>';
-      html+='<div class="acts one"><button type="button" class="abtn danger">All-in $299</button></div>';
-      if(rows>=4) html+='<div class="custom"><input id="customAmt" type="text" placeholder="Raise to, whole dollars"><button type="button">Go</button></div>';
+      html+='<div class="acts three"><button type="button" class="abtn bet">1/3 $32</button><button type="button" class="abtn bet">1/2 $48</button><button type="button" class="abtn bet">3/4 $64</button></div>';
+      html+='<div class="acts"><button type="button" class="abtn bet">Pot $96</button><button type="button" class="abtn danger">All-in $299</button></div>';
+      html+='<div class="custom"><input id="customAmt" type="text" placeholder="Raise to, whole dollars"><button type="button">Go</button></div>';
       box.classList.remove('idle');
       box.innerHTML=html;
       document.getElementById('prompt').textContent='$17 to call · Pot $20 · 150 BB';
