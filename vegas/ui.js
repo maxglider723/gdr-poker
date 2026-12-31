@@ -7,7 +7,7 @@ var KEY='gdrVegas.v1';
 var NEXT_KEY='gdrVegasNext';
 var S=null, rng=null;
 var holdView=null, holdTimer=null, holdTick=null;
-var animPrev=null, animTimers=[], skipAnims=false, animGhosts=[], animDealerFrom=null;
+var animPrev=null, animTimers=[], skipAnims=false, animGhosts=[], animDealerFrom=null, animKey='';
 
 function $(id){ return document.getElementById(id); }
 function esc(s){
@@ -62,7 +62,9 @@ function revealLive(){
   Array.prototype.forEach.call(wrap.querySelectorAll('.anim-deal,.anim-flip,.anim-bet,.anim-sweep,.anim-fold,.anim-pop,.anim-award,.anim-move,.wait'), function(el){
     el.classList.remove('anim-deal','anim-flip','anim-bet','anim-sweep','anim-fold','anim-pop','anim-award','anim-move','wait');
   });
-  var fx=$('fx'); if(fx) fx.innerHTML='';
+  var fx=$('fx');
+  if(!fx) return;
+  requestAnimationFrame(function(){ if(fx) fx.innerHTML=''; });
 }
 function finishAnims(){
   skipAnims=true;
@@ -309,7 +311,6 @@ function renderTable(){
   });
   animDealerFrom=oldDealer?{left:oldDealer.style.left, top:oldDealer.style.top}:null;
   Array.prototype.forEach.call(wrap.querySelectorAll('.seat,.chip,.dbtn'), function(el){ el.remove(); });
-  var fx=$('fx'); if(fx) fx.innerHTML='';
   wrap.insertAdjacentHTML('beforeend', html);
   Array.prototype.forEach.call(wrap.querySelectorAll('[data-legend]'), function(btn){
     btn.addEventListener('click', function(ev){ ev.stopPropagation(); openTips(); });
@@ -393,6 +394,35 @@ function layoutSeats(st, order){
       el.style.top=(centers[k].y-h/2)+'px';
     });
   }
+  var guard=0;
+  while(guard++<20){
+    var clash=false, i, j;
+    for(i=1;i<n;i++) for(j=i+1;j<n;j++){
+      var ri=rectOf(centers[i].x, centers[i].y, sizes[i].w, sizes[i].h);
+      var rj=rectOf(centers[j].x, centers[j].y, sizes[j].w, sizes[j].h);
+      if(!hits(ri, rj, 2)) continue;
+      clash=true;
+      if(Math.abs(centers[j].x-centers[i].x)>=Math.abs(centers[j].y-centers[i].y)){
+        var pushX=((sizes[i].w+sizes[j].w)/2+3-Math.abs(centers[j].x-centers[i].x))/2;
+        var dirX=centers[j].x>=centers[i].x?1:-1;
+        centers[i].x-=dirX*pushX;
+        centers[j].x+=dirX*pushX;
+      } else {
+        var pushY=((sizes[i].h+sizes[j].h)/2+3-Math.abs(centers[j].y-centers[i].y))/2;
+        var dirY=centers[j].y>=centers[i].y?1:-1;
+        centers[i].y-=dirY*pushY;
+        centers[j].y+=dirY*pushY;
+      }
+    }
+    seats.forEach(function(el, k){
+      if(k===0) return;
+      centers[k].x=Math.min(Math.max(centers[k].x, sizes[k].w/2+4), TW-sizes[k].w/2-4);
+      centers[k].y=Math.min(Math.max(centers[k].y, sizes[k].h/2+4), TH-sizes[k].h/2-4);
+      el.style.left=(centers[k].x-sizes[k].w/2)+'px';
+      el.style.top=(centers[k].y-sizes[k].h/2)+'px';
+    });
+    if(!clash) break;
+  }
   var pot=$('potBox'), board=$('board');
   var topB=0, botT=TH;
   centers.forEach(function(c, k){
@@ -424,6 +454,31 @@ function layoutSeats(st, order){
       el.style.top=(centers[k].y-sizes[k].h/2)+'px';
     }
   });
+  var settle=0;
+  while(settle++<24){
+    var again=false, a, b;
+    for(a=1;a<n;a++) for(b=a+1;b<n;b++){
+      if(!hits(rectOf(centers[a].x, centers[a].y, sizes[a].w, sizes[a].h), rectOf(centers[b].x, centers[b].y, sizes[b].w, sizes[b].h), 2)) continue;
+      again=true;
+      if(Math.abs(centers[b].x-centers[a].x)>=Math.abs(centers[b].y-centers[a].y)){
+        var gapX=((sizes[a].w+sizes[b].w)/2+4-Math.abs(centers[b].x-centers[a].x))/2;
+        var sx=centers[b].x>=centers[a].x?1:-1;
+        centers[a].x-=sx*gapX; centers[b].x+=sx*gapX;
+      } else {
+        var gapY=((sizes[a].h+sizes[b].h)/2+4-Math.abs(centers[b].y-centers[a].y))/2;
+        var sy=centers[b].y>=centers[a].y?1:-1;
+        centers[a].y-=sy*gapY; centers[b].y+=sy*gapY;
+      }
+    }
+    seats.forEach(function(el, k){
+      if(k===0) return;
+      centers[k].x=Math.min(Math.max(centers[k].x, sizes[k].w/2+4), TW-sizes[k].w/2-4);
+      centers[k].y=Math.min(Math.max(centers[k].y, sizes[k].h/2+4), TH-sizes[k].h/2-4);
+      el.style.left=(centers[k].x-sizes[k].w/2)+'px';
+      el.style.top=(centers[k].y-sizes[k].h/2)+'px';
+    });
+    if(!again) break;
+  }
   var placed=[potR, boardR];
   seats.forEach(function(el, k){
     placed.push(rectOf(centers[k].x, centers[k].y, sizes[k].w, sizes[k].h));
@@ -588,8 +643,24 @@ function runTableAnims(st, order, centers){
     now.bets[p.i]=p.bet||0;
     now.stacks[p.i]=p.stack||0;
     now.folded[p.i]=!!p.folded;
+    now.last=now.last||{};
+    now.last[p.i]=p.last||'';
   });
+  var key=[now.hand, now.phase, now.board, now.button, now.street, now.shown?1:0, JSON.stringify(now.bets), JSON.stringify(now.stacks), JSON.stringify(now.folded)].join('|');
+  if(key===animKey){
+    if(fx && fx.querySelector('.anim-deal')){
+      Array.prototype.forEach.call(wrap.querySelectorAll('.seat .hole .card'), function(card){ card.classList.add('anim-deal'); });
+    }
+    if(fx && fx.querySelector('.anim-flip')){
+      Array.prototype.forEach.call(wrap.querySelectorAll('#board .card, .hole.shown .card'), function(card){ card.classList.add('anim-flip'); });
+    }
+    if(fx && fx.querySelector('.anim-bet')){
+      Array.prototype.forEach.call(wrap.querySelectorAll('.chip[data-seat]'), function(chip){ chip.classList.add('anim-bet'); });
+    }
+    return;
+  }
   animPrev=now;
+  animKey=key;
   if(fx) fx.innerHTML='';
   if(motionOff() || !prev) return;
   skipAnims=false;
@@ -605,7 +676,7 @@ function runTableAnims(st, order, centers){
       fly.classList.add('anim-deal');
       fly.style.setProperty('--dx', Math.round(dealerPt.x-pt.x)+'px');
       fly.style.setProperty('--dy', Math.round(dealerPt.y-pt.y)+'px');
-      fly.style.animationDelay=(idx*8)+'ms';
+      fly.style.animationDelay=(idx*48)+'ms';
       fx.appendChild(fly);
     });
   } else if(now.board>prev.board){
@@ -642,15 +713,16 @@ function runTableAnims(st, order, centers){
         fx.appendChild(ghost);
       }
     }
-    var tag=wrap.querySelector('.seat[data-i="'+p.i+'"] .tag:not(.slot), .seat[data-i="'+p.i+'"] .tbadge');
-    if(tag && p.last) tag.classList.add('anim-pop');
+    var tag=wrap.querySelector('.seat[data-i="'+p.i+'"] .tag:not(.slot)');
+    if(tag && p.last && (!prev.last || prev.last[p.i]!==p.last)) tag.classList.add('anim-pop');
     var amt=wrap.querySelector('.seat[data-i="'+p.i+'"] .amt');
     if(amt && prev.stacks[p.i]!=null && prev.stacks[p.i]!==now.stacks[p.i]) countStack(amt, prev.stacks[p.i], now.stacks[p.i]);
   });
   Array.prototype.forEach.call(wrap.querySelectorAll('.chip[data-seat]'), function(chip){
     var k=Number(chip.getAttribute('data-seat'));
     var seat=centers[k];
-    if(!seat) return;
+    var pid=order[k]&&order[k].i;
+    if(!seat || pid==null || !((now.bets[pid]||0)>(prev.bets[pid]||0))) return;
     var x=parseFloat(chip.style.left)||0, y=parseFloat(chip.style.top)||0;
     chip.classList.add('anim-bet');
     if(!fx) return;
@@ -706,18 +778,11 @@ function runTableAnims(st, order, centers){
     banner.style.textAlign='center';
     banner.style.padding='6px 10px';
     pot.classList.add('anim-pop');
-    var winner=st.result&&st.result.winners&&st.result.winners[0];
-    var wi=order.findIndex(function(p){ return p.i===winner; });
-    if(wi>=0 && centers[wi]){
-      var adx=centers[wi].x-potPt.x, ady=centers[wi].y-potPt.y;
-      var alen=Math.sqrt(adx*adx+ady*ady)||1, amax=28;
-      banner.style.setProperty('--dx', Math.round(adx/alen*Math.min(amax, alen))+'px');
-      banner.style.setProperty('--dy', Math.round(ady/alen*Math.min(amax, alen))+'px');
-      banner.classList.add('anim-award');
-    }
     fx.appendChild(banner);
   }
-  animTimers.push(setTimeout(function(){ if(!skipAnims) finishAnimsSoft(); }, 420));
+  var dealt=wrap.querySelectorAll('.seat .hole .card').length;
+  var wait=Math.max(320, 260+Math.max(0, dealt-1)*48+40);
+  animTimers.push(setTimeout(function(){ if(!skipAnims) finishAnimsSoft(); }, wait));
 }
 function snapStacks(){
   var wrap=$('tableWrap');
@@ -731,7 +796,7 @@ function finishAnimsSoft(){
   snapStacks();
 }
 function countStack(el, from, to){
-  var start=Date.now(), dur=280;
+  var start=Date.now(), dur=220;
   function tick(){
     if(skipAnims){ el.textContent=money(to); return; }
     var t=Math.min(1, (Date.now()-start)/dur);
@@ -1062,6 +1127,7 @@ function bind(){
   var play=$('play');
   if(play) play.addEventListener('pointerdown', function(){ if(!motionOff()) finishAnims(); }, true);
   showStart();
+  window.addEventListener('scroll', lockPage, {passive:true});
   window.addEventListener('resize', function(){
     var wrap=$('tableWrap');
     if(wrap) wrap.classList.remove('tight');
