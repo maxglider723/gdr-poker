@@ -358,7 +358,7 @@ function renderTable(){
         inner+=faceUp?'<div class="hole shown">'+p.hole.map(function(c){ return cardHTML(c, win?'win':''); }).join('')+'</div>':'<div class="hole mini">'+cardHTML(null)+cardHTML(null)+'</div>';
       } else inner+='<div class="hole empty"></div>';
       var info=seatInfo(p.name)||{};
-      inner+='<div class="plate"><div class="pos">'+esc(pos)+'</div><div class="who"><span class="avatar">'+avatarSVG(info.gender)+'</span><button type="button" class="tbadge" data-legend="1" aria-label="Player type">'+svgIcon(info.type)+'</button></div><div class="nm" title="'+esc(p.name)+'">'+esc(p.name)+'</div>'+
+      inner+='<div class="plate"><div class="posrow"><div class="pos">'+esc(pos)+'</div><div class="who"><span class="avatar" aria-hidden="true">'+avatarSVG(info.gender)+'</span><button type="button" class="tbadge" data-legend="1" aria-label="Player type">'+svgIcon(info.type)+'</button></div></div><div class="nm" title="'+esc(p.name)+'">'+esc(p.name)+'</div>'+
         '<div class="stk">'+stackHTML(p.stack, bb)+'</div></div>';
       if(win) inner+='<div class="tag win">Wins</div>';
       else if(verb && p.inHand && st.phase!=='done') inner+='<div class="tag'+(verb==='All-in'?' allin':verb==='Raise'||verb==='Bet'?' agg':'')+'">'+esc(verb)+'</div>';
@@ -659,6 +659,10 @@ function layoutSeats(st, order){
       var dw=d.offsetWidth||28, dh=d.offsetHeight||28;
       var spot=betSpots[k]||betSpotOnFelt(plateCenters[k], felt, dw, dh);
       var puck=besideBetSpot(spot, plateCenters[k], felt, Math.max(dw, dh), placed);
+      var seat=plateCenters[k];
+      var pdx=puck.x-seat.x, pdy=puck.y-seat.y, pd=Math.hypot(pdx, pdy)||1;
+      var maxD=Math.min(felt.rx, felt.ry)*2*0.5;
+      if(pd>maxD) puck={x:seat.x+pdx/pd*maxD, y:seat.y+pdy/pd*maxD};
       d.style.left=Math.round(puck.x)+'px'; d.style.top=Math.round(puck.y)+'px';
       d.setAttribute('data-seat', String(k));
       placed.push(rectOf(puck.x, puck.y, dw, dh));

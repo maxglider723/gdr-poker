@@ -118,6 +118,7 @@ header .hbtn{padding:0 10px;white-space:nowrap;flex:0 0 auto;height:40px;min-hei
 .seat .plate{position:relative;z-index:3;width:100%;height:78px;background:#120c14;border:1px solid #5a3a66;border-radius:11px;padding:3px 4px 6px;text-align:center;overflow:hidden}
 .seat .plate .nm,.seat .plate .pos,.seat .plate .stk{overflow:hidden}
 .seat .nm{font-size:13px;line-height:16px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.seat .posrow{display:flex;align-items:center;justify-content:center;gap:4px;width:100%}
 .seat .who{display:flex;align-items:center;justify-content:center;gap:3px;min-height:16px}
 .seat .nm{max-width:100%}
 .avatar,.tbadge{width:16px;height:16px;flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;padding:0;border:0;background:transparent}
@@ -209,7 +210,11 @@ textarea.export{width:100%;flex:1;min-height:140px;border-radius:10px;border:1px
   .seat.hero .stk{font-size:12px}
   #felt{left:24%;right:24%;top:30%;bottom:32%;border-width:6px}
   #potBox{width:92px;padding:3px 8px;font-size:13px}
-  .seat .who{display:none}
+  .seat .posrow{gap:2px}
+  .seat .who{display:flex;min-height:10px}
+  .seat .who .avatar,.seat .who .tbadge{width:10px;height:10px}
+  .seat .who .avatar svg,.seat .who .tbadge svg{width:9px;height:9px}
+  .seat .pos{font-size:9px}
   .seat .plate{height:54px;padding:2px 3px 3px;overflow:hidden}
   .seat.hero .plate{height:auto;min-height:58px}
   .seat .hole,.seat .hole.mini,.seat .hole.empty{height:22px;flex-basis:22px}
@@ -245,7 +250,11 @@ textarea.export{width:100%;flex:1;min-height:140px;border-radius:10px;border:1px
   .seat.hero .stk,.seat.hero .stk small{white-space:nowrap}
   .seat.hero .hero-hand{font-size:11px;line-height:13px;min-height:13px;height:auto}
   .seat .stk{font-size:10px;line-height:12px;height:12px}
-  .seat .who{display:none}
+  .seat .posrow{gap:2px}
+  .seat .who{display:flex;min-height:9px}
+  .seat .who .avatar,.seat .who .tbadge{width:9px;height:9px}
+  .seat .who .avatar svg,.seat .who .tbadge svg{width:8px;height:8px}
+  .seat .pos{font-size:9px;line-height:11px}
   .seat .stk .caschip{display:none}
   .seat .tag{height:13px;line-height:11px;font-size:10px;flex-basis:13px;margin-top:0}
   .seat .pos,.seat .nm,.seat .stk{font-size:10px;line-height:12px}
