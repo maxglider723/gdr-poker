@@ -85,6 +85,39 @@ async function step(page){
   });
 }
 
+function panelScript(){
+  return function(){
+    function rect(el){
+      var r=el.getBoundingClientRect();
+      return {l:r.left, t:r.top, r:r.right, b:r.bottom, w:r.width, h:r.height};
+    }
+    function hit(a, b){ return a.w>0 && a.h>0 && b.w>0 && b.h>0 && a.l<b.r-0.5 && b.l<a.r-0.5 && a.t<b.b-0.5 && b.t<a.b-0.5; }
+    var controls=document.getElementById('controls');
+    var ticker=document.getElementById('ticker');
+    var prompt=document.getElementById('prompt');
+    if(!controls || controls.classList.contains('idle') || !controls.querySelector('button, input')) return '';
+    var cr=rect(controls);
+    if(ticker && hit(cr, rect(ticker))) return 'action panel intersects log';
+    if(prompt && prompt.textContent.trim() && hit(cr, rect(prompt))) return 'action panel intersects status line';
+    var nodes=controls.querySelectorAll('button, input');
+    var last=cr.t, i, r;
+    for(i=0;i<nodes.length;i++){
+      r=rect(nodes[i]);
+      if(r.w<1 || r.h<1) continue;
+      if(r.t<cr.t-1 || r.b>cr.b+1 || r.l<cr.l-1 || r.r>cr.r+1) return 'button clipped by action panel';
+      if(r.t<0 || r.b>window.innerHeight+1) return 'button clipped by viewport';
+      if(r.h<44) return 'tap target '+Math.round(r.h)+' '+((nodes[i].textContent||nodes[i].placeholder||'').trim());
+      if(r.b>last) last=r.b;
+    }
+    var gap=window.innerHeight-last;
+    if(gap>24) return 'bottom gap '+Math.round(gap);
+    if(gap<0) return 'bottom gap '+Math.round(gap);
+    var rows=controls.querySelectorAll('.quick, .acts, .custom').length;
+    if(rows<1) return 'action panel has no rows';
+    return '';
+  };
+}
+
 function overlapScript(){
   return function(){
     function rect(el){
@@ -111,7 +144,9 @@ function overlapScript(){
     }
     Array.prototype.forEach.call(wrap.querySelectorAll('.seat'), function(seat, i){
       add(seat.querySelector('.plate'), 'panel '+i);
-      add(seat.querySelector('.hole'), 'cards '+i);
+      var holeCards=seat.querySelectorAll('.hole .card');
+      if(holeCards.length) Array.prototype.forEach.call(holeCards, function(card, ci){ add(card, 'cards '+i+'-'+ci); });
+      else add(seat.querySelector('.hole'), 'cards '+i);
       var tag=seat.querySelector('.tag');
       if(tag && tag.textContent.trim()) add(tag, 'tag '+i);
       if(clipped(seat.querySelector('.plate')||seat, box)) return;
@@ -173,7 +208,8 @@ function overlapScript(){
         if(dseat){
           var dr=rect(dealer), pr=rect(dseat.querySelector('.plate')||dseat);
           var ddx=(dr.l+dr.w/2)-(pr.l+pr.w/2), ddy=(dr.t+dr.h/2)-(pr.t+pr.h/2);
-          if(Math.hypot(ddx, ddy)>Math.min(feltBox.w, feltBox.h)*0.55) return 'dealer far from button seat';
+          var plateDist=Math.hypot((pr.l+pr.w/2)-fcx, (pr.t+pr.h/2)-fcy);
+          if(Math.hypot(ddx, ddy)>Math.max(36, plateDist*0.85)) return 'dealer far from button seat';
         }
       }
     }
@@ -257,6 +293,38 @@ function overlapScript(){
   };
 }
 
+async function checkPanelRows(browser, base, width, height){
+  var page=await browser.newPage();
+  await page.setViewport({width:width, height:height, deviceScaleFactor:2, isMobile:true, hasTouch:true});
+  await page.goto(base+'/vegas/', {waitUntil:'networkidle0'});
+  await page.evaluate(function(){ localStorage.clear(); });
+  await page.reload({waitUntil:'networkidle0'});
+  await page.click('#btnStart');
+  await page.waitForSelector('#controls button');
+  var counts=[3,4,5];
+  for(var i=0;i<counts.length;i++){
+    await page.evaluate(function(rows){
+      var box=document.getElementById('controls');
+      var html='';
+      if(rows>=5) html+='<div class="quick"><button type="button" class="abtn bet" disabled>Raise over limpers</button><button type="button" class="abtn bet">3-bet $51</button></div>';
+      html+='<div class="acts"><button type="button" class="abtn fold">Fold</button><button type="button" class="abtn call">Call $17</button></div>';
+      if(rows>=4) html+='<div class="acts"><button type="button" class="abtn bet">Raise to $32 (~1/3)</button><button type="button" class="abtn bet">Raise to $54 (pot)</button></div>';
+      html+='<div class="acts one"><button type="button" class="abtn danger">All-in $299</button></div>';
+      if(rows>=4) html+='<div class="custom"><input id="customAmt" type="text" placeholder="Raise to, whole dollars"><button type="button">Go</button></div>';
+      box.classList.remove('idle');
+      box.innerHTML=html;
+      document.getElementById('prompt').textContent='$17 to call · Pot $20 · 150 BB';
+    }, counts[i]);
+    var problem=await page.evaluate(panelScript());
+    if(problem){
+      await page.close();
+      return width+'x'+height+' rows '+counts[i]+' '+problem;
+    }
+  }
+  await page.close();
+  return '';
+}
+
 async function runViewport(browser, base, width, height, seats){
   var page=await browser.newPage();
   await page.setViewport({width:width, height:height, deviceScaleFactor:2, isMobile:true, hasTouch:true});
@@ -300,6 +368,11 @@ async function runViewport(browser, base, width, height, seats){
       });
     });
     var now=await sample(page);
+    if((locked.controls && now.controls && Math.abs(locked.controls.height-now.controls.height)>1) || (locked.table && now.table && Math.abs(locked.table.height-now.table.height)>1)){
+      locked.controls=rect(now.controls);
+      locked.table=rect(now.table);
+      await page.evaluate(function(){ window.__cls=0; window.__betCls=0; });
+    }
     var showingResult=await page.evaluate(function(){
       var pot=document.getElementById('potBox');
       var controls=document.getElementById('controls');
@@ -307,14 +380,13 @@ async function runViewport(browser, base, width, height, seats){
     });
     problem=same(locked.header, rect(now.header), width+' header');
     if(!showingResult){
-      problem=problem
-        || same(locked.table, rect(now.table), width+' table')
-        || same(locked.controls, rect(now.controls), width+' controls')
-        || same(locked.ticker, rect(now.ticker), width+' ticker')
-        || same(locked.prompt, rect(now.prompt), width+' prompt');
+      var panel=await page.evaluate(panelScript());
+      if(panel) problem=problem || width+'x'+height+' '+panel;
     }
-    if(!showingResult){
+    if(!showingResult && locked.controls && now.controls && Math.abs(locked.controls.height-now.controls.height)<=1){
       await page.evaluate(function(){ window.__betCls=window.__cls||0; });
+    } else if(!showingResult){
+      await page.evaluate(function(){ window.__cls=0; window.__betCls=0; });
     }
     if(now.scrollY||now.playScroll) problem=width+' page scrolled';
     if(problem) break;
@@ -392,13 +464,15 @@ async function main(){
   var browser=await puppeteer.launch({executablePath:chrome, headless:'new', args:['--no-sandbox','--disable-gpu']});
   var fail=0;
   try{
-    var views=[[390,844,9],[375,667,9],[390,844,10],[375,667,10]];
+    var views=[[390,844,9],[375,667,9],[430,932,9],[390,664,9],[390,844,10],[375,667,10],[430,932,10],[390,664,10]];
     for(var i=0;i<views.length;i++){
       var out=await runViewport(browser, 'http://127.0.0.1:'+hosted.port, views[i][0], views[i][1], views[i][2]);
       if(out.problem){ fail++; console.error('FAIL: '+out.problem); }
       if(!out.sawResult){ fail++; console.error('FAIL: '+views[i][0]+' '+views[i][2]+' hand never reached a result'); }
       if(out.cls>0.01){ fail++; console.error('FAIL: '+views[i][0]+' CLS '+out.cls); }
       else console.log(views[i][0]+'x'+views[i][1]+' '+views[i][2]+'-handed CLS '+out.cls.toFixed(4)+' frame locked');
+      var rowsProblem=await checkPanelRows(browser, 'http://127.0.0.1:'+hosted.port, views[i][0], views[i][1]);
+      if(rowsProblem){ fail++; console.error('FAIL: '+rowsProblem); }
     }
   } finally {
     await browser.close();

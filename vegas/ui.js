@@ -15,6 +15,9 @@ function esc(s){
 }
 function show(id, on){ var el=$(id); if(el) el.classList.toggle('hidden', !on); }
 function money(n){ return E.chipText(n); }
+function showLogLine(line){
+  return String(line||'').replace(/\$([0-9,]+)\.00\b/g, '$$$1');
+}
 function cardHTML(c, cls){
   if(c==null) return '<div class="card back '+(cls||'')+'"></div>';
   var r=E.RANKS[c>>2], s=c&3, red=(s===1||s===2);
@@ -397,6 +400,7 @@ function layoutSeats(st, order){
   var TW=wrap.clientWidth, TH=wrap.clientHeight;
   if(TH<430||TW<370) wrap.classList.add('tight');
   if(TH<360 && !wrap.classList.contains('showdown')) wrap.classList.add('tight');
+  wrap.classList.toggle('short', TH<300);
   if(!TW||!TH){
     if(!layoutSeats.pending){
       layoutSeats.pending=true;
@@ -450,6 +454,29 @@ function layoutSeats(st, order){
         el.style.top=Math.max(2, top)+'px';
         centers[k].x=left+sizes[k].w/2;
         centers[k].y=top+sizes[k].h/2;
+      }
+      if(!moved) break;
+    }
+  })();
+  (function separateTags(){
+    var pass, a, b, tag, plate, tr, pr;
+    for(pass=0; pass<6; pass++){
+      var moved=false;
+      for(a=0;a<seats.length;a++){
+        tag=seats[a].querySelector('.tag');
+        if(!tag || !tag.textContent.trim()) continue;
+        tr=tag.getBoundingClientRect();
+        for(b=0;b<seats.length;b++){
+          if(a===b) continue;
+          plate=seats[b].querySelector('.plate');
+          if(!plate) continue;
+          pr=plate.getBoundingClientRect();
+          if(!(tr.left<pr.right-0.5 && pr.left<tr.right-0.5 && tr.top<pr.bottom-0.5 && pr.top<tr.bottom-0.5)) continue;
+          moved=true;
+          var top=parseFloat(seats[a].style.top)||0;
+          seats[a].style.top=Math.max(2, top-3)+'px';
+          centers[a].y-=3;
+        }
       }
       if(!moved) break;
     }
@@ -611,6 +638,19 @@ function layoutSeats(st, order){
   var stack=bh+8+ph;
   var boardCy=feltNow.cy-stack/2+bh/2;
   var potCy=boardCy+bh/2+8+ph/2;
+  if(pot.classList.contains('result')){
+    var feltTop=feltNow.cy-feltNow.ry+4, feltBot=feltNow.cy+feltNow.ry-4;
+    if(boardCy-bh/2<feltTop) boardCy=feltTop+bh/2;
+    if(potCy+ph/2>feltBot) potCy=feltBot-ph/2;
+    if(potCy-ph/2<boardCy+bh/2+4){
+      boardCy=Math.max(feltTop+bh/2, feltNow.cy-stack/2+bh/2);
+      potCy=boardCy+bh/2+4+ph/2;
+      if(potCy+ph/2>feltBot){
+        potCy=feltBot-ph/2;
+        boardCy=Math.min(boardCy, potCy-ph/2-4-bh/2);
+      }
+    }
+  }
   board.style.left=Math.round(feltNow.cx)+'px';
   board.style.top=Math.round(boardCy)+'px';
   pot.style.left=Math.round(feltNow.cx)+'px';
@@ -1008,6 +1048,58 @@ function enforceBetGaps(wrap){
           dealer.style.left=keepL;
           dealer.style.top=keepT;
         }
+      }
+    }
+  }
+  Array.prototype.forEach.call(wrap.querySelectorAll(':scope > .chip[data-seat]'), function(el){
+    var k=Number(el.getAttribute('data-seat'));
+    var seatEl=seats[k];
+    if(!seatEl) return;
+    var cards=seatEl.querySelectorAll('.hole .card');
+    var cardTop=null, i, cr;
+    for(i=0;i<cards.length;i++){
+      cr=cards[i].getBoundingClientRect();
+      if(cr.width<1 || cr.height<1) continue;
+      if(cardTop==null || cr.top<cardTop) cardTop=cr.top;
+    }
+    if(cardTop==null) return;
+    var chipBox=el.getBoundingClientRect();
+    if(chipBox.bottom<cardTop-2 && chipBox.top>cardTop-2) return;
+    if(gap({l:chipBox.left, t:chipBox.top, r:chipBox.right, b:chipBox.bottom}, {l:seatEl.getBoundingClientRect().left, t:cardTop, r:seatEl.getBoundingClientRect().right, b:cardTop+40})>=2 && chipBox.bottom<=cardTop-2) return;
+    var overlaps=false;
+    for(i=0;i<cards.length;i++){
+      cr=cards[i].getBoundingClientRect();
+      if(cr.width<1) continue;
+      if(chipBox.left<cr.right+2 && cr.left<chipBox.right+2 && chipBox.top<cr.bottom+2 && cr.top<chipBox.bottom+2) overlaps=true;
+    }
+    if(!overlaps) return;
+    var lift=chipBox.bottom-(cardTop-3);
+    el.style.top=Math.round((parseFloat(el.style.top)||0)-lift)+'px';
+  });
+  var puck=wrap.querySelector(':scope > .dbtn');
+  if(puck){
+    var pr=puck.getBoundingClientRect();
+    var wr=wrap.getBoundingClientRect();
+    var dx=0, dy=0;
+    if(pr.left<wr.left+2) dx=wr.left+2-pr.left;
+    if(pr.right>wr.right-2) dx=wr.right-2-pr.right;
+    if(pr.top<wr.top+2) dy=wr.top+2-pr.top;
+    if(pr.bottom>wr.bottom-2) dy=wr.bottom-2-pr.bottom;
+    if(dx||dy){
+      puck.style.left=Math.round((parseFloat(puck.style.left)||0)+dx)+'px';
+      puck.style.top=Math.round((parseFloat(puck.style.top)||0)+dy)+'px';
+      var felt=feltEllipse(wrap);
+      var guard=0;
+      while(guard++<8){
+        var hitPlate=false;
+        Array.prototype.forEach.call(wrap.querySelectorAll('.seat .plate'), function(plate){
+          var a=puck.getBoundingClientRect(), b=plate.getBoundingClientRect();
+          if(a.left<b.right-0.5 && b.left<a.right-0.5 && a.top<b.bottom-0.5 && b.top<a.bottom-0.5) hitPlate=true;
+        });
+        if(!hitPlate) break;
+        var cx=parseFloat(puck.style.left)||0, cy=parseFloat(puck.style.top)||0;
+        puck.style.left=Math.round(cx+(felt.cx-cx)*0.2)+'px';
+        puck.style.top=Math.round(cy+(felt.cy-cy)*0.2)+'px';
       }
     }
   }
@@ -1486,7 +1578,7 @@ function renderTicker(){
     lines.push('Rake '+money(S.lastEcon.rake)+' · drop '+money(S.lastEcon.drop)+' · tip '+money(S.lastEcon.tip));
   }
   var tick=$('ticker');
-  tick.innerHTML=lines.map(function(l){ return '<div>'+esc(l)+'</div>'; }).join('');
+  tick.innerHTML=lines.map(function(l){ return '<div>'+esc(showLogLine(l))+'</div>'; }).join('');
   var lineEl=tick.firstElementChild;
   var line=lineEl?Math.round(lineEl.getBoundingClientRect().height)||18:18;
   var max=Math.max(0, tick.scrollHeight-tick.clientHeight);

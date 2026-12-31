@@ -877,7 +877,7 @@ function buildExport(S){
       rebuys:S.rebuys,
       moneyIn:S.moneyIn,
       net:profit,
-      netMoney:(profit>=0?'+':'-')+'$'+(Math.abs(profit)/100).toFixed(2),
+      netMoney:(profit>=0?'+':'-')+money(Math.abs(profit)),
       jackpotDrop:!!S.room.drop,
       dealerTip:!!S.room.tip,
       sessionLabel:S.session,
