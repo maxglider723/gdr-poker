@@ -88,7 +88,7 @@ header .hbtn{padding:0 10px;white-space:nowrap;flex:0 0 auto;height:40px;min-hei
 #felt{position:absolute;left:22%;right:22%;top:28%;bottom:30%;border-radius:50%;
   background:radial-gradient(ellipse at 50% 42%,var(--felt1),#1a6e3b 46%,var(--felt2));
   border:8px solid var(--rail);box-shadow:inset 0 0 28px rgba(0,0,0,.45),0 0 0 2px #2a1a0c}
-#feltLogo{position:absolute;left:50%;top:70%;transform:translate(-50%,-50%);color:rgba(255,255,255,.16);font-size:11px;font-weight:800;letter-spacing:1.5px;pointer-events:none;z-index:1}
+#feltLogo{display:none}
 #board{position:absolute;left:50%;top:42%;transform:translate(-50%,-50%);display:flex;gap:4px;z-index:8;width:calc(var(--bw)*5 + 16px);height:calc(var(--bw)*1.4);justify-content:center}
 #potBox{position:absolute;left:50%;top:62%;transform:translate(-50%,-50%);z-index:4;background:#120c10;border-radius:14px;padding:3px 12px;font-weight:800;font-size:15px;text-align:center;white-space:nowrap;width:118px;height:28px;overflow:hidden;display:flex;align-items:center;justify-content:center}
 #potBox.result{white-space:normal;line-height:1.25;padding:6px 8px;border-radius:12px;background:#161018;border:1.5px solid var(--gold);color:#fff3c4;width:58%;max-width:240px;height:auto;min-height:36px;z-index:9;overflow:visible;font-size:13px}
@@ -144,12 +144,15 @@ header .hbtn{padding:0 10px;white-space:nowrap;flex:0 0 auto;height:40px;min-hei
 .seat.winner{z-index:7}
 .seat.hero .hole{height:calc(var(--hw)*1.4);flex-basis:calc(var(--hw)*1.4);margin:0;gap:4px}
 .seat.hero .hole .card{--cw:var(--hw)}
-.seat.hero .plate{width:176px;min-width:176px;max-width:176px;height:62px;border-color:var(--gold);padding:4px 8px 5px;text-align:center}
-.seat.hero .hero-hand{font-size:13px;line-height:17px;height:17px;font-weight:800;color:#ffe9a8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.seat.hero .plate{width:176px;min-width:176px;max-width:176px;height:auto;min-height:62px;border-color:var(--gold);padding:4px 8px 5px;text-align:center;overflow:visible}
+.seat.hero .hero-hand{font-size:12px;line-height:15px;min-height:15px;font-weight:800;color:#ffe9a8;white-space:normal;overflow:visible;text-overflow:clip}
 .seat.hero .meta{display:flex;align-items:center;gap:5px;margin-top:2px}
-.seat.hero .pos{display:inline-block;background:rgba(255,233,168,.13);border-radius:5px;padding:0 5px}
-.seat.hero .stk{display:flex;justify-content:center;font-size:14px}
-.seat.hero .stk small{display:inline;margin-left:4px}
+.seat.hero .pos{display:inline-block;flex:0 0 auto;background:rgba(255,233,168,.13);border-radius:5px;padding:0 5px;letter-spacing:0;overflow:visible}
+.seat.hero .meta{width:100%}
+.seat.hero .stk{flex:0 0 auto}
+.seat.hero .stk,.seat.hero .stk .amt,.seat.hero .stk small{height:auto;line-height:16px;overflow:visible}
+.seat.hero .stk{display:flex;justify-content:center;align-items:baseline;gap:4px;font-size:14px;white-space:nowrap}
+.seat.hero .stk small{display:inline;margin-left:0;white-space:nowrap;flex:0 0 auto}
 .seat.hero .meta{justify-content:center}
 .seat.hero .hero-col{display:flex;flex-direction:column;align-items:center;min-width:0}
 #tableWrap.tight .seat{--seat-h:96px}
@@ -169,7 +172,7 @@ header .hbtn{padding:0 10px;white-space:nowrap;flex:0 0 auto;height:40px;min-hei
 #prompt{padding:4px 10px 0;color:#e6d4ea;font-size:14px;height:24px;flex:0 0 24px;overflow:auto;white-space:nowrap}
 #err{height:16px;flex:0 0 16px;overflow:hidden}
 #controls{padding:4px 8px calc(6px + env(safe-area-inset-bottom));display:flex;flex-direction:column;justify-content:flex-end;gap:4px;flex:0 0 228px;height:228px;overflow:hidden}
-#controls.idle{justify-content:flex-end}
+#controls.idle{justify-content:flex-end;flex:0 0 auto;height:auto}
 .abtn,.hbtn{flex:0 0 auto}
 .quick{display:grid;grid-template-columns:1fr 1fr;gap:6px}
 .quick .abtn{width:100%;text-align:center;padding-left:8px;padding-right:8px}
@@ -199,11 +202,12 @@ textarea.export{width:100%;flex:1;min-height:140px;border-radius:10px;border:1px
   #meta{font-size:10px}
   #meta .sub{font-size:10px}
   #tableWrap{--bw:clamp(22px,6.4vw,32px);--hw:clamp(28px,7.6vw,36px);--sw:clamp(62px,16.6vw,76px);--seat-h:112px;--hero-h:146px;margin:0 2px}
-  .seat.hero,.seat.hero .plate{width:148px;min-width:148px;max-width:148px}
+  .seat.hero,.seat.hero .plate{width:136px;min-width:136px;max-width:136px}
+  .seat.hero .stk{font-size:12px}
   #felt{left:24%;right:24%;top:30%;bottom:32%;border-width:6px}
   .seat .who{display:none}
   .seat .plate{height:54px;padding:2px 3px 3px;overflow:hidden}
-  .seat.hero .plate{height:58px}
+  .seat.hero .plate{height:auto;min-height:58px}
   .seat .hole,.seat .hole.mini,.seat .hole.empty{height:22px;flex-basis:22px}
   .seat .hole.shown{height:34px;flex-basis:34px;margin:0 0 3px}
   .seat .hole.shown .card{--cw:20px}
@@ -213,7 +217,7 @@ textarea.export{width:100%;flex:1;min-height:140px;border-radius:10px;border:1px
   .seat .stk{font-size:12px}
   .seat .stk small{display:none}
   .seat.hero .nm{display:none}
-  .seat.hero .plate{min-width:92px;max-width:148px}
+  .seat.hero .plate{min-width:136px;max-width:136px}
   .acts.three{grid-template-columns:1fr 1fr}
   h1.neon{font-size:28px}
   .sign{font-size:13px;padding:2px 7px}
@@ -233,15 +237,15 @@ textarea.export{width:100%;flex:1;min-height:140px;border-radius:10px;border:1px
   .quick .abtn,.acts .abtn{min-height:32px;font-size:12px;padding:2px 6px}
   #tableWrap{--hw:22px;--sw:62px;--seat-h:52px;--hero-h:78px}
   .seat .plate{padding:1px 3px 2px;height:40px}
-  .seat.hero .plate{height:46px;padding:2px 6px 3px}
-  .seat.hero .hero-hand{font-size:11px;line-height:13px;height:13px}
+  .seat.hero .plate{height:auto;min-height:46px;padding:2px 6px 3px}
+  .seat.hero .hero-hand{font-size:11px;line-height:13px;min-height:13px;height:auto}
   .seat .stk{font-size:10px;line-height:12px;height:12px}
   .seat .who{display:none}
   .seat .stk .caschip{display:none}
   .seat .tag{height:13px;line-height:11px;font-size:10px;flex-basis:13px;margin-top:1px}
   .seat .pos,.seat .nm,.seat .stk{font-size:10px;line-height:12px}
-  .seat .hole.mini,.seat .hole.empty{height:0;flex-basis:0;margin:0;overflow:hidden}
-  .seat .hole.shown{height:20px;flex-basis:20px;margin:0 0 1px}
+  .seat .hole.mini,.seat .hole.empty,#tableWrap.tight .seat .hole.mini,#tableWrap.tight .seat .hole.empty{height:0;flex-basis:0;margin:0;overflow:hidden}
+  .seat .hole.shown{height:24px;flex-basis:24px;margin:0 0 1px;overflow:visible}
   .seat .hole.mini .card{display:none}
   .seat .hole.shown .card{--cw:16px}
   .seat.hero .hole .card{--cw:26px}
@@ -253,6 +257,7 @@ textarea.export{width:100%;flex:1;min-height:140px;border-radius:10px;border:1px
   #tableWrap.tight .seat{--seat-h:52px}
   #tableWrap.tight .seat .plate{height:40px}
   #tableWrap.ten{--sw:58px}
+#tableWrap.ten .seat:not(.hero){width:58px}
   #tableWrap.tight .seat .hole.shown,#tableWrap.showdown .seat .hole.shown{height:20px;flex-basis:20px;margin:0 0 1px}
   .seat.hero .hole.hero-cards{min-height:30px;height:30px}
   .seat.hero .hole .card{--cw:24px;display:flex}
