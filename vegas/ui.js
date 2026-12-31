@@ -656,7 +656,7 @@ function layoutSeats(st, order){
       var d=document.createElement('div');
       d.className='dbtn'; d.title='Dealer button'; d.textContent='D';
       wrap.appendChild(d);
-      var dw=d.offsetWidth||28, dh=d.offsetHeight||28;
+      var dw=d.offsetWidth||22, dh=d.offsetHeight||22;
       var spot=betSpots[k]||betSpotOnFelt(plateCenters[k], felt, dw, dh);
       var puck=besideBetSpot(spot, plateCenters[k], felt, Math.max(dw, dh), placed);
       var seat=plateCenters[k];
@@ -1014,6 +1014,51 @@ function enforceBetGaps(wrap){
         }
       }
     }
+  }
+  dealer=wrap.querySelector(':scope > .dbtn');
+  if(dealer){
+    var dk=Number(dealer.getAttribute('data-seat'));
+    var dseatEl=wrap.querySelectorAll('.seat')[dk];
+    var dplate=dseatEl && (dseatEl.querySelector('.plate')||dseatEl);
+    var dw=dealer.offsetWidth||22, dh=dealer.offsetHeight||22;
+    var pad=dw/2+1;
+    var x0=parseFloat(dealer.style.left)||0, y0=parseFloat(dealer.style.top)||0;
+    var blockers=[];
+    Array.prototype.forEach.call(wrap.querySelectorAll('.seat .plate, .seat .hole .card, .seat .tag, #board, #potBox, :scope > .chip'), function(el){
+      var r=el.getBoundingClientRect();
+      if(r.width<1||r.height<1) return;
+      blockers.push({l:r.left-wrapBox.left, t:r.top-wrapBox.top, r:r.right-wrapBox.left, b:r.bottom-wrapBox.top});
+    });
+    var seatPt=dplate?{x:dplate.getBoundingClientRect().left-wrapBox.left+dplate.getBoundingClientRect().width/2, y:dplate.getBoundingClientRect().top-wrapBox.top+dplate.getBoundingClientRect().height/2}:null;
+    var maxD=Math.min(felt.rx, felt.ry)*2*0.52;
+    function ok(px, py){
+      if(px<pad || py<pad || px>wrap.clientWidth-pad || py>wrap.clientHeight-pad) return false;
+      if(seatPt && Math.hypot(px-seatPt.x, py-seatPt.y)>maxD) return false;
+      var box=rectOf(px, py, dw, dh), i;
+      for(i=0;i<blockers.length;i++) if(hits(box, blockers[i], 1)) return false;
+      return true;
+    }
+    if(!ok(x0, y0)){
+      var found=false, rad, ang, px, py;
+      for(rad=2; rad<=36 && !found; rad+=2){
+        for(ang=0; ang<16 && !found; ang++){
+          px=x0+Math.cos(ang*Math.PI/8)*rad;
+          py=y0+Math.sin(ang*Math.PI/8)*rad;
+          if(ok(px, py)){ x0=px; y0=py; found=true; }
+        }
+      }
+      if(!found && seatPt){
+        for(rad=16; rad<=maxD && !found; rad+=3){
+          for(ang=0; ang<20 && !found; ang++){
+            px=seatPt.x+Math.cos(ang*Math.PI/10)*rad;
+            py=seatPt.y+Math.sin(ang*Math.PI/10)*rad;
+            if(ok(px, py)){ x0=px; y0=py; found=true; }
+          }
+        }
+      }
+    }
+    dealer.style.left=Math.round(Math.min(Math.max(x0, pad), wrap.clientWidth-pad))+'px';
+    dealer.style.top=Math.round(Math.min(Math.max(y0, pad), wrap.clientHeight-pad))+'px';
   }
 }
 function settleTableBits(wrap){
