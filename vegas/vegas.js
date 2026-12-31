@@ -366,7 +366,14 @@ function runUntil(S, st, rng, stop){
         catch(e2){ S.stuck=true; return 'stuck'; }
       }
     } else if(st.phase==='roundEnd'){
-      try { E.proceed(st); }
+      try {
+        var boardBefore=st.board.length;
+        E.proceed(st);
+        if(st.runout){
+          S.sawRunout=true;
+          if(S.runoutFrom==null) S.runoutFrom=boardBefore;
+        }
+      }
       catch(e3){ S.stuck=true; return 'stuck'; }
     } else break;
   }
@@ -478,7 +485,8 @@ function finishHand(S, st, rng){
   S.lastSentence=E.winSentence(st);
   if(econ.pot>=BIG_POT) S.celebrate=true;
   chatter(S, st, rng);
-  refillOpponents(S, st, rng);
+  S.pendingRefill=true;
+  S.awaitingContinue=true;
   var h=hero(st);
   if(h&&h.stack<=0){
     S.status='rebuy';
@@ -487,11 +495,24 @@ function finishHand(S, st, rng){
   }
   if(S.history.length>=S.handLimit){
     S.status='complete';
-    S.complete=true;
+    S.complete=false;
     S.reason='hand-limit';
     return S;
   }
   S.status='next';
+  return S;
+}
+function releaseHold(S, rng){
+  rng=rng||S._rng;
+  if(!S||!S.awaitingContinue) return S;
+  if(S.pendingRefill){
+    refillOpponents(S, S.table, rng||makeRng(S.seed||1));
+    S.pendingRefill=false;
+  }
+  S.awaitingContinue=false;
+  S.sawRunout=false;
+  S.runoutFrom=null;
+  if(S.status==='complete') S.complete=true;
   return S;
 }
 
@@ -506,6 +527,10 @@ function openHand(S, rng){
   S.dealtHoles={};
   st.players.forEach(function(p){ S.dealtHoles[p.name]=(p.hole||[]).map(E.cardStr); });
   S.celebrate=false;
+  S.sawRunout=false;
+  S.runoutFrom=null;
+  S.awaitingContinue=false;
+  S.pendingRefill=false;
   chatter(S, st, rng);
   var stop=function(s){ return s.phase==='betting'&&s.players[s.toAct]&&s.players[s.toAct].name==='Max'; };
   var how=runUntil(S, st, rng, stop);
@@ -547,7 +572,7 @@ function createSession(opts){
     seenOpponents:[],
     table:st,
     history:[], decisions:[], decisionSnapshots:[], pendingSnapshot:null,
-    status:'hero', complete:false, reason:null,
+    status:'hero', complete:false, reason:null, awaitingContinue:false, pendingRefill:false, sawRunout:false, runoutFrom:null,
     rakeTotal:0, dropTotal:0, tipTotal:0, maxRakeTotal:0, maxDropTotal:0, rebuys:0, refillTotal:0, moneyIn:buyin,
     talk:[], talkAll:[], log:[], stuck:false, celebrate:false, lastEcon:null, lastSentence:'',
     created:Date.now(), chipsOnTable:seatsN*buyin
@@ -622,11 +647,13 @@ function heroAct(S, rng, action){
 }
 function nextHand(S, rng){
   rng=rng||S._rng;
+  if(S.awaitingContinue) releaseHold(S, rng);
   if(S.status!=='next') throw new Error('The current hand is still in play');
   return openHand(S, rng);
 }
 function rebuy(S, rng){
   rng=rng||S._rng;
+  if(S.awaitingContinue) releaseHold(S, rng);
   if(S.status!=='rebuy') throw new Error('No rebuy pending');
   var st=S.table, h=hero(st);
   h.stack=S.buyin; h.out=false;
@@ -875,7 +902,9 @@ function publicView(S){
 function playOut(S, rng, heroDecide){
   rng=rng||S._rng;
   var guard=0;
-  while(!S.complete&&S.status!=='complete'&&guard++<4000){
+  while(!S.complete&&guard++<4000){
+    if(S.awaitingContinue){ releaseHold(S, rng); continue; }
+    if(S.status==='complete') break;
     if(S.status==='hero'){
       var st=S.table;
       var a=heroDecide?heroDecide(st, rng):AI.decide(st, st.toAct, rng, {types:typesMap(S)});
@@ -895,7 +924,7 @@ var api={
   mixTypes:mixTypes, drawCast:drawCast, pronouns:pronouns, nameFitsGender:nameFitsGender,
   isolationBb:isolationBb, squeezeMultiple:squeezeMultiple, threeBetMultiple:threeBetMultiple,
   rakeOn:rakeOn, dropOn:dropOn, quickSizes:quickSizes, widget:widget,
-  createSession:createSession, heroAct:heroAct, nextHand:nextHand, rebuy:rebuy, cashOut:cashOut,
+  createSession:createSession, heroAct:heroAct, nextHand:nextHand, rebuy:rebuy, cashOut:cashOut, releaseHold:releaseHold,
   buildExport:buildExport, exportFilename:exportFilename, publicView:publicView, playOut:playOut
 };
 if(typeof module!=='undefined'&&module.exports) module.exports=api;
