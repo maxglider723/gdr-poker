@@ -12,6 +12,18 @@ function check(cond, msg){
 }
 function eq(a, b, msg){ check(a===b, (msg||'')+' expected '+b+' got '+a); }
 
+(function(){
+  function labels(n){
+    var players=[], i, st;
+    for(i=0;i<n;i++) players.push({name:'P'+i, stack:30000});
+    st=E.newTable(players, 100, 200);
+    st.button=0;
+    return players.map(function(p, idx){ return E.posLabel(st, idx); });
+  }
+  var nine=labels(9), ten=labels(10);
+  eq(nine.join(','), 'BTN,SB,BB,UTG,UTG1,MP,LJ,HJ,CO', '9-handed positions are unique');
+  eq(ten.join(','), 'BTN,SB,BB,UTG,UTG1,UTG2,MP,LJ,HJ,CO', '10-handed positions are unique');
+})();
 eq(G.isolationBb('ip', 1), 5, 'IP iso 1 limper');
 eq(G.isolationBb('ip', 3), 7, 'IP iso 3 limpers');
 eq(G.isolationBb('sb', 2), 7, 'SB iso 2 limpers');
@@ -300,7 +312,7 @@ var session=fs.readFileSync(path.join(__dirname, '..', 'session.json'), 'utf8');
 check(session.indexOf('next_session')>=0, 'shared counter file untouched in content shape');
 var sw=fs.readFileSync(path.join(__dirname, '..', 'sw.js'), 'utf8');
 check(sw.indexOf('vegas')>=0, 'service worker knows vegas');
-check(sw.indexOf('gdr-shell-v13')>=0, 'service worker cache version was bumped');
+check(sw.indexOf('gdr-shell-v15')>=0, 'service worker cache version was bumped');
 var vegasHtml=fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
 var vegasUi=fs.readFileSync(path.join(__dirname, 'ui.js'), 'utf8');
 check(vegasHtml.indexOf('radial-gradient(1200px 500px at 50% -10%')<0, 'top page gradient is gone');
@@ -317,7 +329,7 @@ check(vegasHtml.indexOf('backdrop-filter')<0 && vegasHtml.indexOf('filter:blur')
 check(vegasHtml.indexOf('0 0 18px #ff4fd8')<0 && vegasHtml.indexOf('0 0 10px #ff4fd888')<0 && vegasHtml.indexOf('0 0 8px var(--neon)')<0, 'neon sign no longer casts a wide glow');
 check(vegasHtml.indexOf('100dvh')>=0 && vegasHtml.indexOf('overscroll-behavior:none')>=0, 'play shell is a locked dvh viewport');
 check(vegasHtml.indexOf('#fx{')>=0 && vegasHtml.indexOf('id="fx"')>=0, 'animations run in an overlay layer');
-check(vegasHtml.indexOf('#controls{')>=0 && vegasHtml.indexOf('height:214px')>=0, 'action controls keep a fixed height');
+check(vegasHtml.indexOf('#controls{')>=0 && vegasHtml.indexOf('height:228px')>=0, 'action controls keep a fixed height');
 check(vegasHtml.indexOf('#ticker{')>=0 && vegasHtml.indexOf('height:38px')>=0, 'table talk log keeps a fixed height');
 check(vegasUi.indexOf('function bannerText')>=0 && vegasUi.indexOf('Split')>=0, 'result banner uses a short whole-dollar line');
 check(vegasUi.indexOf('preventScroll:true')>=0, 'focus calls do not scroll the page');
