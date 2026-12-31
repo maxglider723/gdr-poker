@@ -454,6 +454,88 @@ function layoutSeats(st, order){
       if(!moved) break;
     }
   })();
+  var seatKey=[TW, TH, n, S&&S.table?S.table.handNo:0].join(':');
+  var wrapBoxSeat=wrap.getBoundingClientRect();
+  if(st.phase!=='done' && !wrap.classList.contains('showdown')){
+    layoutSeats.seatKey=seatKey;
+    layoutSeats.seatPos=seats.map(function(el){
+      var plate=el.querySelector('.plate');
+      var r=(plate||el).getBoundingClientRect();
+      return {left:el.style.left, top:el.style.top, pl:r.left-wrapBoxSeat.left, pt:r.top-wrapBoxSeat.top};
+    });
+  } else if(layoutSeats.seatKey===seatKey && layoutSeats.seatPos && layoutSeats.seatPos.length===n){
+    seats.forEach(function(el, k){
+      var plate=el.querySelector('.plate');
+      if(!plate || !layoutSeats.seatPos[k]) return;
+      var r=plate.getBoundingClientRect();
+      var dx=layoutSeats.seatPos[k].pl-(r.left-wrapBoxSeat.left);
+      var dy=layoutSeats.seatPos[k].pt-(r.top-wrapBoxSeat.top);
+      el.style.left=((parseFloat(el.style.left)||0)+dx)+'px';
+      el.style.top=((parseFloat(el.style.top)||0)+dy)+'px';
+      centers[k].x+=dx;
+      centers[k].y+=dy;
+      var cards=el.querySelectorAll('.hole .card');
+      for(var ci=0; ci<cards.length; ci++){
+        var cr=cards[ci].getBoundingClientRect();
+        if(cr.height<1) continue;
+        var sx=0, sy=0;
+        if(cr.top<wrapBoxSeat.top+1) sy=wrapBoxSeat.top+1-cr.top;
+        if(cr.bottom>wrapBoxSeat.bottom-16) sy=wrapBoxSeat.bottom-16-cr.bottom;
+        if(cr.left<wrapBoxSeat.left+1) sx=wrapBoxSeat.left+1-cr.left;
+        if(cr.right>wrapBoxSeat.right-1) sx=wrapBoxSeat.right-1-cr.right;
+        if(sx || sy){
+          el.style.left=((parseFloat(el.style.left)||0)+sx)+'px';
+          el.style.top=((parseFloat(el.style.top)||0)+sy)+'px';
+          centers[k].x+=sx;
+          centers[k].y+=sy;
+        }
+      }
+    });
+    for(var pass=0; pass<8; pass++){
+      var moved=false;
+      for(var a=1;a<seats.length;a++){
+        var hole=seats[a].querySelector('.hole');
+        if(!hole) continue;
+        var hr=hole.getBoundingClientRect();
+        if(hr.width<1 || hr.height<1) continue;
+        for(var b=0;b<seats.length;b++){
+          if(a===b) continue;
+          var plate=seats[b].querySelector('.plate');
+          if(!plate) continue;
+          var pr=plate.getBoundingClientRect();
+          if(!(hr.left<pr.right-0.5 && pr.left<hr.right-0.5 && hr.top<pr.bottom-0.5 && pr.top<hr.bottom-0.5)) continue;
+          var oy=Math.min(hr.bottom, pr.bottom)-Math.max(hr.top, pr.top)+2;
+          var ox=Math.min(hr.right, pr.right)-Math.max(hr.left, pr.left)+2;
+          var dy=0, dx=0;
+          if(oy<=ox) dy=hr.top+hr.height/2<pr.top+pr.height/2 ? -Math.min(6, oy) : Math.min(6, oy);
+          else dx=hr.left+hr.width/2<pr.left+pr.width/2 ? -Math.min(6, ox) : Math.min(6, ox);
+          seats[a].style.left=((parseFloat(seats[a].style.left)||0)+dx)+'px';
+          seats[a].style.top=((parseFloat(seats[a].style.top)||0)+dy)+'px';
+          centers[a].x+=dx;
+          centers[a].y+=dy;
+          moved=true;
+        }
+      }
+      if(!moved) break;
+    }
+    seats.forEach(function(el, k){
+      var hole=el.querySelector('.hole');
+      if(!hole) return;
+      var hr=hole.getBoundingClientRect();
+      if(hr.width<1 || hr.height<1) return;
+      var sx=0, sy=0;
+      if(hr.top<wrapBoxSeat.top+1) sy=wrapBoxSeat.top+1-hr.top;
+      if(hr.bottom>wrapBoxSeat.bottom-16) sy=wrapBoxSeat.bottom-16-hr.bottom;
+      if(hr.left<wrapBoxSeat.left+1) sx=wrapBoxSeat.left+1-hr.left;
+      if(hr.right>wrapBoxSeat.right-1) sx=wrapBoxSeat.right-1-hr.right;
+      if(sx || sy){
+        el.style.left=((parseFloat(el.style.left)||0)+sx)+'px';
+        el.style.top=((parseFloat(el.style.top)||0)+sy)+'px';
+        centers[k].x+=sx;
+        centers[k].y+=sy;
+      }
+    });
+  }
   var felt=feltEllipse(wrap);
   var sep=0;
   while(false && sep++<16){
@@ -533,85 +615,402 @@ function layoutSeats(st, order){
   board.style.top=Math.round(boardCy)+'px';
   pot.style.left=Math.round(feltNow.cx)+'px';
   pot.style.top=Math.round(potCy)+'px';
-  var potR=rectOf(TW/2, parseFloat(pot.style.top)||TH/2, Math.max(pot.offsetWidth||70, 118)+8, (pot.offsetHeight||ph)+6);
-  var boardR=rectOf(TW/2, parseFloat(board.style.top)||TH/2, (board.offsetWidth||160)+6, (board.offsetHeight||48)+6);
   felt=feltEllipse(wrap);
-  var placed=[potR, boardR];
-  seats.forEach(function(el, k){
-    placed.push(rectOf(centers[k].x, centers[k].y, sizes[k].w, sizes[k].h));
-  });
   var wrapBox=wrap.getBoundingClientRect();
-  Array.prototype.forEach.call(wrap.querySelectorAll('#board .card, .seat .hole .card'), function(card){
-    var cr=card.getBoundingClientRect();
-    placed.push({l:cr.left-wrapBox.left-3, t:cr.top-wrapBox.top-3, r:cr.right-wrapBox.left+3, b:cr.bottom-wrapBox.top+3});
-  });
-  function clearSpot(x, y, w, h, from){
-    var tries=[[x,y]], k, ang, rad, i, hit, r;
-    for(k=1;k<=14;k++){
-      rad=7*k;
-      for(ang=0;ang<8;ang++){
-        tries.push([x+Math.cos(ang*Math.PI/4)*rad, y+Math.sin(ang*Math.PI/4)*rad]);
-      }
-    }
-    if(from){
-      var t;
-      for(t=0.28;t<=0.86;t+=0.07) tries.push([from.x+(felt.cx-from.x)*t, from.y+(felt.cy-from.y)*t]);
-      tries.push([felt.cx, felt.cy]);
-      tries.push([felt.cx+(from.x-felt.cx)*0.35, felt.cy+(from.y-felt.cy)*0.35]);
-    }
-    var best=null, bestHits=99;
-    for(k=0;k<tries.length;k++){
-      x=Math.min(Math.max(tries[k][0], w/2+1), TW-w/2-1);
-      y=Math.min(Math.max(tries[k][1], h/2+1), TH-h/2-1);
-      r=rectOf(x, y, w, h); hit=false;
-      var nHit=0;
-      for(i=0;i<placed.length;i++){ if(hits(r, placed[i], 6)){ hit=true; nHit++; } }
-      if(!hit){ placed.push(r); return {x:x, y:y}; }
-      if(nHit<bestHits){ bestHits=nHit; best={x:x, y:y, r:r}; }
-    }
-    if(best){ placed.push(best.r); return {x:best.x, y:best.y}; }
-    x=Math.min(Math.max(x, w/2+1), TW-w/2-1);
-    y=Math.min(Math.max(y, h/2+1), TH-h/2-1);
-    placed.push(rectOf(x, y, w, h));
-    return {x:x, y:y};
+  var placed=[];
+  function addBox(el){
+    if(!el) return;
+    var r=el.getBoundingClientRect();
+    if(r.width<1 || r.height<1) return;
+    placed.push({l:r.left-wrapBox.left, t:r.top-wrapBox.top, r:r.right-wrapBox.left, b:r.bottom-wrapBox.top});
   }
+  addBox(pot); addBox(board);
+  Array.prototype.forEach.call(wrap.querySelectorAll('.seat .plate, .seat .hole, .seat .tag, #board .card, .seat .hole .card'), addBox);
+  var plateCenters=seats.map(function(el, k){
+    var plate=el.querySelector('.plate');
+    if(!plate) return centers[k];
+    var pr=plate.getBoundingClientRect();
+    return {x:pr.left-wrapBox.left+pr.width/2, y:pr.top-wrapBox.top+pr.height/2};
+  });
+  var betSpots=[];
   order.forEach(function(p, k){
-    if(p.i===st.button && st.phase!=='done'){
-      var spot=towardFelt(centers[k], sizes[k], felt, 28, 28);
-      spot=clearSpot(spot.x, spot.y, 28, 28, centers[k]);
-      var d=document.createElement('div');
-      d.className='dbtn'; d.title='Dealer button'; d.textContent='D';
-      d.style.left=spot.x+'px'; d.style.top=spot.y+'px';
-      wrap.appendChild(d);
-      placed.push(rectOf(spot.x, spot.y, 28, 28));
-    }
+    betSpots[k]=betSpotOnFelt(plateCenters[k], felt, 36, 22);
   });
   order.forEach(function(p, k){
     if(p.bet>0 && st.phase!=='done'){
       var chipEl=document.createElement('div');
       var agg=st.streetAggressor===p.i && st.phase==='betting';
       chipEl.className='chip'+(agg?' agg':'');
-      chipEl.innerHTML='<span class="caschip '+chipClass(p.bet)+'"></span>'+money(p.bet);
+      chipEl.innerHTML='<span class="caschip '+chipClass(p.bet)+'"></span><span class="betamt">'+money(p.bet)+'</span>';
       wrap.appendChild(chipEl);
       var cw=chipEl.offsetWidth||54, ch=chipEl.offsetHeight||22;
-      var cs=null, step, tx, ty, rr, hit, pi;
-      for(step=0.34; step<=0.78 && !cs; step+=0.06){
-        tx=centers[k].x+(felt.cx-centers[k].x)*step;
-        ty=centers[k].y+(felt.cy-centers[k].y)*step;
-        tx=Math.min(Math.max(tx, cw/2+2), TW-cw/2-2);
-        ty=Math.min(Math.max(ty, ch/2+2), TH-ch/2-20);
-        rr=rectOf(tx, ty, cw, ch); hit=false;
-        for(pi=0;pi<placed.length;pi++){ if(hits(rr, placed[pi], 3)){ hit=true; break; } }
-        if(!hit){ placed.push(rr); cs={x:tx, y:ty}; }
-      }
-      if(!cs) cs=clearSpot(centers[k].x+(felt.cx-centers[k].x)*0.45, centers[k].y+(felt.cy-centers[k].y)*0.45, cw, ch, centers[k]);
-      chipEl.style.left=cs.x+'px'; chipEl.style.top=cs.y+'px';
+      var cs=clearBetSpot(betSpotOnFelt(plateCenters[k], felt, cw, ch), plateCenters[k], felt, cw, ch, placed);
+      chipEl.style.left=Math.round(cs.x)+'px'; chipEl.style.top=Math.round(cs.y)+'px';
       chipEl.setAttribute('data-seat', String(k));
+      placed.push(rectOf(cs.x, cs.y, cw, ch));
+      betSpots[k]=cs;
     }
   });
-  settleTableBits(wrap);
+  order.forEach(function(p, k){
+    if(p.i===st.button && st.phase!=='done'){
+      var d=document.createElement('div');
+      d.className='dbtn'; d.title='Dealer button'; d.textContent='D';
+      wrap.appendChild(d);
+      var dw=d.offsetWidth||28, dh=d.offsetHeight||28;
+      var spot=betSpots[k]||betSpotOnFelt(plateCenters[k], felt, dw, dh);
+      var puck=besideBetSpot(spot, plateCenters[k], felt, Math.max(dw, dh), placed);
+      d.style.left=Math.round(puck.x)+'px'; d.style.top=Math.round(puck.y)+'px';
+      d.setAttribute('data-seat', String(k));
+      placed.push(rectOf(puck.x, puck.y, dw, dh));
+    }
+  });
+  separateChipsFromTable(wrap, plateCenters, felt);
   runTableAnims(st, order, centers);
-  settleTableBits(wrap);
+}
+function separateChipsFromTable(wrap, centers, felt){
+  felt=feltEllipse(wrap);
+  var wrapBox=wrap.getBoundingClientRect();
+  var liveSeats=wrap.querySelectorAll('.seat');
+  var obstacles=[];
+  function add(el){
+    if(!el) return;
+    var r=el.getBoundingClientRect();
+    if(r.width<1||r.height<1) return;
+    obstacles.push({l:r.left-wrapBox.left, t:r.top-wrapBox.top, r:r.right-wrapBox.left, b:r.bottom-wrapBox.top});
+  }
+  Array.prototype.forEach.call(wrap.querySelectorAll('.seat .plate, .seat .hole, .seat .tag, #board, #potBox'), add);
+  var hard=obstacles.slice();
+  var soft=[];
+  function placeOnLine(el, seat){
+    var w=el.offsetWidth||28, h=el.offsetHeight||20;
+    var spot=clearBetSpot(betSpotOnFelt(seat, felt, w, h), seat, felt, w, h, obstacles);
+    el.style.left=Math.round(spot.x)+'px';
+    el.style.top=Math.round(spot.y)+'px';
+    var dx=felt.cx-seat.x, dy=felt.cy-seat.y, len=Math.hypot(dx, dy)||1;
+    var ux=dx/len, uy=dy/len;
+    var bestAlong=null, bestChipHits=99, trial, box, i, nHit, chipHits;
+    for(trial=10; trial<=len-10; trial+=1){
+      el.style.left=Math.round(seat.x+ux*trial)+'px';
+      el.style.top=Math.round(seat.y+uy*trial)+'px';
+      var rr=el.getBoundingClientRect();
+      box={l:rr.left-wrapBox.left, t:rr.top-wrapBox.top, r:rr.right-wrapBox.left, b:rr.bottom-wrapBox.top};
+      var cx=(box.l+box.r)/2, cy=(box.t+box.b)/2;
+      var nx=(cx-felt.cx)/Math.max(1, felt.rx-2), ny=(cy-felt.cy)/Math.max(1, felt.ry-2);
+      if(nx*nx+ny*ny>1.02) continue;
+      nHit=0;
+      for(i=0;i<hard.length;i++) if(hits(box, hard[i], 4)) nHit++;
+      if(nHit) continue;
+      chipHits=0;
+      for(i=0;i<soft.length;i++) if(hits(box, soft[i], 2)) chipHits++;
+      if(bestAlong==null || chipHits<bestChipHits){
+        bestAlong=trial; bestChipHits=chipHits;
+      }
+      if(chipHits===0) break;
+    }
+    if(bestAlong==null){
+      var px=-uy, py=ux, off, side;
+      for(off=4; off<=16 && bestAlong==null; off+=4){
+        for(side=-1; side<=1; side+=2){
+          for(trial=10; trial<=len-10; trial+=1){
+            el.style.left=Math.round(seat.x+ux*trial+px*off*side)+'px';
+            el.style.top=Math.round(seat.y+uy*trial+py*off*side)+'px';
+            var rr3=el.getBoundingClientRect();
+            var box3={l:rr3.left-wrapBox.left, t:rr3.top-wrapBox.top, r:rr3.right-wrapBox.left, b:rr3.bottom-wrapBox.top};
+            var cx3=(box3.l+box3.r)/2, cy3=(box3.t+box3.b)/2;
+            var nx3=(cx3-felt.cx)/Math.max(1, felt.rx-2), ny3=(cy3-felt.cy)/Math.max(1, felt.ry-2);
+            if(nx3*nx3+ny3*ny3>1.02) continue;
+            var hit3=false;
+            for(i=0;i<hard.length;i++) if(hits(box3, hard[i], 4)){ hit3=true; break; }
+            if(!hit3){ bestAlong=trial; seat={x:seat.x+px*off*side, y:seat.y+py*off*side}; break; }
+          }
+          if(bestAlong!=null) break;
+        }
+      }
+    }
+    if(bestAlong==null){
+      var bestScore=1e9, score, rr2, box2;
+      for(trial=10; trial<=len-10; trial+=1){
+        el.style.left=Math.round(seat.x+ux*trial)+'px';
+        el.style.top=Math.round(seat.y+uy*trial)+'px';
+        rr2=el.getBoundingClientRect();
+        box2={l:rr2.left-wrapBox.left, t:rr2.top-wrapBox.top, r:rr2.right-wrapBox.left, b:rr2.bottom-wrapBox.top};
+        score=trial*0.01;
+        for(i=0;i<hard.length;i++){
+          if(!hits(box2, hard[i], 0)) continue;
+          score+=Math.max(0, Math.min(box2.r, hard[i].r)-Math.max(box2.l, hard[i].l))*Math.max(0, Math.min(box2.b, hard[i].b)-Math.max(box2.t, hard[i].t));
+        }
+        if(score<bestScore){ bestScore=score; bestAlong=trial; }
+      }
+    }
+    if(bestAlong==null) bestAlong=((parseFloat(el.style.left)||0)-seat.x)*ux+((parseFloat(el.style.top)||0)-seat.y)*uy;
+    el.style.left=Math.round(seat.x+ux*bestAlong)+'px';
+    el.style.top=Math.round(seat.y+uy*bestAlong)+'px';
+    for(var pass=0; pass<10; pass++){
+      var now=el.getBoundingClientRect();
+      var nowBox={l:now.left-wrapBox.left, t:now.top-wrapBox.top, r:now.right-wrapBox.left, b:now.bottom-wrapBox.top};
+      var stuck=false;
+      for(i=0;i<hard.length;i++) if(hits(nowBox, hard[i], 4)){ stuck=true; break; }
+      if(!stuck) break;
+      var moved=false;
+      for(var step=-1; step<=1; step+=2){
+        var next=bestAlong+step;
+        if(next<8 || next>len-10) continue;
+        el.style.left=Math.round(seat.x+ux*next)+'px';
+        el.style.top=Math.round(seat.y+uy*next)+'px';
+        now=el.getBoundingClientRect();
+        nowBox={l:now.left-wrapBox.left, t:now.top-wrapBox.top, r:now.right-wrapBox.left, b:now.bottom-wrapBox.top};
+        stuck=false;
+        for(i=0;i<hard.length;i++) if(hits(nowBox, hard[i], 4)){ stuck=true; break; }
+        if(!stuck){ bestAlong=next; moved=true; break; }
+      }
+      if(!moved){
+        el.style.left=Math.round(seat.x+ux*bestAlong)+'px';
+        el.style.top=Math.round(seat.y+uy*bestAlong)+'px';
+        break;
+      }
+    }
+    var placedBox=el.getBoundingClientRect();
+    var live={l:placedBox.left-wrapBox.left, t:placedBox.top-wrapBox.top, r:placedBox.right-wrapBox.left, b:placedBox.bottom-wrapBox.top};
+    obstacles.push(live);
+    soft.push(live);
+    return {x:parseFloat(el.style.left)||0, y:parseFloat(el.style.top)||0};
+  }
+  Array.prototype.forEach.call(wrap.querySelectorAll(':scope > .chip[data-seat]'), function(el){
+    var k=Number(el.getAttribute('data-seat'));
+    var seatEl=liveSeats[k];
+    var seat=centers[k];
+    if(seatEl){
+      var plate=seatEl.querySelector('.plate')||seatEl;
+      var sr=plate.getBoundingClientRect();
+      seat={x:sr.left-wrapBox.left+sr.width/2, y:sr.top-wrapBox.top+sr.height/2};
+    }
+    if(seat) placeOnLine(el, seat);
+  });
+  var dealer=wrap.querySelector(':scope > .dbtn');
+  if(dealer){
+    var dk=Number(dealer.getAttribute('data-seat'));
+    var dseat=centers[dk];
+    var dseatEl=liveSeats[dk];
+    if(dseatEl){
+      var dplate=dseatEl.querySelector('.plate')||dseatEl;
+      var dr=dplate.getBoundingClientRect();
+      dseat={x:dr.left-wrapBox.left+dr.width/2, y:dr.top-wrapBox.top+dr.height/2};
+    }
+    if(dseat){
+      var chip=wrap.querySelector(':scope > .chip[data-seat="'+dk+'"]');
+      var dw=dealer.offsetWidth||28, dh=dealer.offsetHeight||28;
+      var spot=chip?{x:parseFloat(chip.style.left)||0, y:parseFloat(chip.style.top)||0}:betSpotOnFelt(dseat, felt, dw, dh);
+      var puck=besideBetSpot(spot, dseat, felt, Math.max(dw, dh), obstacles);
+      dealer.style.left=Math.round(puck.x)+'px';
+      dealer.style.top=Math.round(puck.y)+'px';
+    }
+  }
+  clearLiveBits(wrap, centers, felt);
+}
+function clearLiveBits(wrap, centers, felt){
+  var wrapBox=wrap.getBoundingClientRect();
+  var hard=[];
+  function add(el){
+    if(!el) return;
+    var r=el.getBoundingClientRect();
+    if(r.width<1 || r.height<1) return;
+    hard.push({l:r.left-wrapBox.left, t:r.top-wrapBox.top, r:r.right-wrapBox.left, b:r.bottom-wrapBox.top});
+  }
+  Array.prototype.forEach.call(wrap.querySelectorAll('.seat .plate, .seat .hole, .seat .tag, #board, #potBox'), add);
+  function boxOf(el){
+    var r=el.getBoundingClientRect();
+    return {l:r.left-wrapBox.left, t:r.top-wrapBox.top, r:r.right-wrapBox.left, b:r.bottom-wrapBox.top};
+  }
+  function blocked(el){
+    var box=boxOf(el), i;
+    for(i=0;i<hard.length;i++) if(hits(box, hard[i], 4)) return true;
+    return false;
+  }
+  Array.prototype.forEach.call(wrap.querySelectorAll(':scope > .chip[data-seat]'), function(el){
+    if(!blocked(el)){ hard.push(boxOf(el)); return; }
+    var k=Number(el.getAttribute('data-seat'));
+    var seatEl=wrap.querySelectorAll('.seat')[k];
+    var plate=seatEl && seatEl.querySelector('.plate');
+    var seat=plate?{x:plate.getBoundingClientRect().left-wrapBox.left+plate.getBoundingClientRect().width/2, y:plate.getBoundingClientRect().top-wrapBox.top+plate.getBoundingClientRect().height/2}:centers[k];
+    if(!seat) return;
+    var startLeft=el.style.left, startTop=el.style.top;
+    var dx=felt.cx-seat.x, dy=felt.cy-seat.y, len=Math.hypot(dx, dy)||1;
+    var ux=dx/len, uy=dy/len, px=-uy, py=ux;
+    var along=((parseFloat(el.style.left)||0)-seat.x)*ux+((parseFloat(el.style.top)||0)-seat.y)*uy;
+    var found=false, off, side, trial;
+    for(off=0; off<=18 && !found; off+=3){
+      for(side=-1; side<=1 && !found; side+=2){
+        if(off===0 && side<0) continue;
+        for(trial=Math.max(8, along-16); trial<=Math.min(len-10, along+24); trial+=2){
+          el.style.left=Math.round(seat.x+ux*trial+px*off*side)+'px';
+          el.style.top=Math.round(seat.y+uy*trial+py*off*side)+'px';
+          if(!blocked(el)){ found=true; break; }
+        }
+      }
+    }
+    if(!found){
+      el.style.left=startLeft;
+      el.style.top=startTop;
+    }
+    hard.push(boxOf(el));
+  });
+  var dealer=wrap.querySelector(':scope > .dbtn');
+  if(dealer && blocked(dealer)){
+    var dk=Number(dealer.getAttribute('data-seat'));
+    var dseatEl=wrap.querySelectorAll('.seat')[dk];
+    var dplate=dseatEl && dseatEl.querySelector('.plate');
+    var dseat=dplate?{x:dplate.getBoundingClientRect().left-wrapBox.left+dplate.getBoundingClientRect().width/2, y:dplate.getBoundingClientRect().top-wrapBox.top+dplate.getBoundingClientRect().height/2}:(centers[dk]||{x:felt.cx, y:felt.cy});
+    var chip=wrap.querySelector(':scope > .chip[data-seat="'+dk+'"]');
+    var spot=chip?{x:parseFloat(chip.style.left)||0, y:parseFloat(chip.style.top)||0}:betSpotOnFelt(dseat, felt, 22, 22);
+    var size=dealer.offsetWidth||22;
+    var puck=besideBetSpot(spot, dseat, felt, size, hard);
+    dealer.style.left=Math.round(puck.x)+'px';
+    dealer.style.top=Math.round(puck.y)+'px';
+    if(blocked(dealer)){
+      var rad, ang, gx, gy, found=false;
+      var dealerLeft=dealer.style.left, dealerTop=dealer.style.top;
+      for(rad=16; rad<=56 && !found; rad+=4){
+        for(ang=0; ang<16 && !found; ang++){
+          gx=spot.x+Math.cos(ang*Math.PI/8)*rad;
+          gy=spot.y+Math.sin(ang*Math.PI/8)*rad;
+          dealer.style.left=Math.round(gx)+'px';
+          dealer.style.top=Math.round(gy)+'px';
+          if(!blocked(dealer) && Math.hypot(gx-dseat.x, gy-dseat.y)<Math.min(felt.rx, felt.ry)*0.95) found=true;
+        }
+      }
+      if(!found){
+        dealer.style.left=dealerLeft;
+        dealer.style.top=dealerTop;
+      }
+    }
+  }
+  enforceBetGaps(wrap);
+}
+function enforceBetGaps(wrap){
+  var felt=feltEllipse(wrap);
+  var wrapBox=wrap.getBoundingClientRect();
+  var seats=wrap.querySelectorAll('.seat');
+  function gap(a, b){
+    var dx=Math.max(0, Math.max(a.l-b.r, b.l-a.r));
+    var dy=Math.max(0, Math.max(a.t-b.b, b.t-a.b));
+    if(dx===0 && dy===0) return -1;
+    return Math.hypot(dx, dy);
+  }
+  function boxes(){
+    var out=[];
+    Array.prototype.forEach.call(wrap.querySelectorAll('.seat .plate, .seat .tag, .seat .hole .card, #board, #board .card, #potBox'), function(el){
+      if(!el) return;
+      if(el.classList && el.classList.contains('tag') && !el.textContent.trim()) return;
+      var r=el.getBoundingClientRect();
+      if(r.width<1 || r.height<1) return;
+      out.push({l:r.left, t:r.top, r:r.right, b:r.bottom});
+    });
+    return out;
+  }
+  function tooClose(el, extra){
+    var raw=el.getBoundingClientRect();
+    var box={l:raw.left, t:raw.top, r:raw.right, b:raw.bottom};
+    var i, all=boxes().concat(extra||[]);
+    for(i=0;i<all.length;i++){
+      var other=all[i];
+      if(other.left!=null) other={l:other.left, t:other.top, r:other.right, b:other.bottom};
+      if(gap(box, other)<2) return true;
+    }
+    return false;
+  }
+  Array.prototype.forEach.call(wrap.querySelectorAll(':scope > .chip[data-seat]'), function(el){
+    if(!tooClose(el)) return;
+    var k=Number(el.getAttribute('data-seat'));
+    var seatEl=seats[k];
+    var plate=seatEl && seatEl.querySelector('.plate');
+    if(!plate) return;
+    var pr=plate.getBoundingClientRect();
+    var seat={x:pr.left-wrapBox.left+pr.width/2, y:pr.top-wrapBox.top+pr.height/2};
+    var dx=felt.cx-seat.x, dy=felt.cy-seat.y, len=Math.hypot(dx, dy)||1;
+    var ux=dx/len, uy=dy/len;
+    var along=((parseFloat(el.style.left)||0)-seat.x)*ux+((parseFloat(el.style.top)||0)-seat.y)*uy;
+    var startLeft=el.style.left, startTop=el.style.top, trial, found=false;
+    for(trial=along+1; trial<=len-12; trial+=1){
+      el.style.left=Math.round(seat.x+ux*trial)+'px';
+      el.style.top=Math.round(seat.y+uy*trial)+'px';
+      if(!tooClose(el)){ found=true; break; }
+    }
+    if(!found){
+      for(trial=along-1; trial>=8; trial-=1){
+        el.style.left=Math.round(seat.x+ux*trial)+'px';
+        el.style.top=Math.round(seat.y+uy*trial)+'px';
+        if(!tooClose(el)){ found=true; break; }
+      }
+    }
+    if(!found){
+      var px=-uy, py=ux, off, side;
+      for(off=2; off<=18 && !found; off+=2){
+        for(side=-1; side<=1 && !found; side+=2){
+          for(trial=16; trial<=len-12; trial+=2){
+            if(trial<8 || trial>len-12) continue;
+            el.style.left=Math.round(seat.x+ux*trial+px*off*side)+'px';
+            el.style.top=Math.round(seat.y+uy*trial+py*off*side)+'px';
+            if(!tooClose(el)){ found=true; break; }
+          }
+        }
+      }
+    }
+    if(!found){
+      el.style.left=startLeft;
+      el.style.top=startTop;
+    }
+  });
+  var dealer=wrap.querySelector(':scope > .dbtn');
+  if(dealer){
+    var chipBoxes=[];
+    Array.prototype.forEach.call(wrap.querySelectorAll(':scope > .chip'), function(chip){
+      var r=chip.getBoundingClientRect();
+      chipBoxes.push({l:r.left, t:r.top, r:r.right, b:r.bottom});
+    });
+    if(tooClose(dealer, chipBoxes)){
+      var dk=Number(dealer.getAttribute('data-seat'));
+      var dseatEl=seats[dk];
+      var dplate=dseatEl && dseatEl.querySelector('.plate');
+      if(dplate){
+        var dpr=dplate.getBoundingClientRect();
+        var dseat={x:dpr.left+dpr.width/2, y:dpr.top+dpr.height/2};
+        var chip=wrap.querySelector(':scope > .chip[data-seat="'+dk+'"]');
+        var origin=chip?chip.getBoundingClientRect():dpr;
+        var ox=chip?(origin.left+origin.right)/2:dseat.x;
+        var oy=chip?(origin.top+origin.bottom)/2:dseat.y;
+        var rad, ang, found=false;
+        var keepL=dealer.style.left, keepT=dealer.style.top;
+        var dw=dealer.offsetWidth||18, dh=dealer.offsetHeight||18;
+        var candidates=[];
+        var chipBox=chip?chip.getBoundingClientRect():null;
+        if(chipBox){
+          candidates.push([chipBox.right+dw/2+4, (chipBox.top+chipBox.bottom)/2]);
+          candidates.push([chipBox.left-dw/2-4, (chipBox.top+chipBox.bottom)/2]);
+          candidates.push([(chipBox.left+chipBox.right)/2, chipBox.bottom+dh/2+4]);
+          candidates.push([(chipBox.left+chipBox.right)/2, chipBox.top-dh/2-4]);
+        }
+        var origins=[{x:ox, y:oy},{x:dseat.x, y:dseat.y}];
+        for(var oi=0; oi<origins.length; oi++){
+          for(rad=16; rad<=72; rad+=3){
+            for(ang=0; ang<24; ang++){
+              candidates.push([origins[oi].x+Math.cos(ang*Math.PI/12)*rad, origins[oi].y+Math.sin(ang*Math.PI/12)*rad]);
+            }
+          }
+        }
+        var limit=Math.min(felt.rx, felt.ry)*1.2;
+        for(var ci=0; ci<candidates.length && !found; ci++){
+          var gx=candidates[ci][0], gy=candidates[ci][1];
+          dealer.style.left=Math.round(gx-wrapBox.left)+'px';
+          dealer.style.top=Math.round(gy-wrapBox.top)+'px';
+          if(!tooClose(dealer, chipBoxes) && Math.hypot(gx-dseat.x, gy-dseat.y)<limit) found=true;
+        }
+        if(!found){
+          dealer.style.left=keepL;
+          dealer.style.top=keepT;
+        }
+      }
+    }
+  }
 }
 function settleTableBits(wrap){
   if(!wrap) return;
@@ -808,8 +1207,10 @@ function runTableAnims(st, order, centers){
       fx.appendChild(puck);
     }
   }
-  if(prev.street && now.street!==prev.street && animGhosts.length && fx){
-    var potX=wrap.clientWidth/2, potY=parseFloat(($('potBox')||{}).style.top)||wrap.clientHeight/2;
+  if(animGhosts.length && fx && ((prev.street && now.street!==prev.street) || (now.phase==='done' && prev.phase!=='done' && !(prev.street && now.street!==prev.street)))){
+    var potEl=$('potBox');
+    var potPt=potEl?fxPoint(potEl, wrapBox):{x:wrap.clientWidth/2, y:wrap.clientHeight/2};
+    var potX=potPt.x, potY=potPt.y;
     animGhosts.forEach(function(g){
       var ghost=document.createElement('div');
       ghost.className='chip anim-sweep';
@@ -819,6 +1220,22 @@ function runTableAnims(st, order, centers){
       ghost.style.setProperty('--dx', Math.round((parseFloat(g.left)||0)-potX)+'px');
       ghost.style.setProperty('--dy', Math.round((parseFloat(g.top)||0)-potY)+'px');
       fx.appendChild(ghost);
+    });
+  }
+  if(st.phase==='done' && prev.phase!=='done' && fx && st.result && st.result.winners && st.result.winners.length){
+    var potNow=$('potBox');
+    var potFrom=potNow?fxPoint(potNow, wrapBox):{x:wrap.clientWidth/2, y:wrap.clientHeight/2};
+    st.result.winners.forEach(function(wi){
+      var wk=order.findIndex(function(p){ return p.i===wi; });
+      if(wk<0 || !centers[wk]) return;
+      var award=document.createElement('div');
+      award.className='chip anim-sweep';
+      award.innerHTML='<span class="caschip g"></span><span class="betamt">Pot</span>';
+      award.style.left=centers[wk].x+'px';
+      award.style.top=centers[wk].y+'px';
+      award.style.setProperty('--dx', Math.round(potFrom.x-centers[wk].x)+'px');
+      award.style.setProperty('--dy', Math.round(potFrom.y-centers[wk].y)+'px');
+      fx.appendChild(award);
     });
   }
   var pot=$('potBox');
@@ -951,6 +1368,100 @@ function seatHitsFelt(x, y, w, h, felt){
     if(!outsideFelt(x-w/2+w*ix/4, y-h/2+h*iy/4, felt)) return true;
   }
   return false;
+}
+function chipAlongInset(w, h, ux, uy){
+  return Math.abs(ux)*w/2+Math.abs(uy)*h/2+5;
+}
+function betSpotOnFelt(seat, felt, w, h){
+  var dx=felt.cx-seat.x, dy=felt.cy-seat.y;
+  var len=Math.hypot(dx, dy)||1;
+  var ux=dx/len, uy=dy/len;
+  var hit=ellipseHit(seat.x, seat.y, felt.cx, felt.cy, Math.max(8, felt.rx-2), Math.max(8, felt.ry-2));
+  var inset=chipAlongInset(w, h, ux, uy);
+  var x=(hit?hit.x:seat.x+ux*Math.min(len*0.38, 36))+ux*inset;
+  var y=(hit?hit.y:seat.y+uy*Math.min(len*0.38, 36))+uy*inset;
+  var along=(x-seat.x)*ux+(y-seat.y)*uy;
+  if(along<8){ x=seat.x+ux*Math.min(len*0.42, 28); y=seat.y+uy*Math.min(len*0.42, 28); }
+  if(along>len-14){ x=felt.cx-ux*18; y=felt.cy-uy*18; }
+  return {x:x, y:y};
+}
+function ellipseHit(x0, y0, cx, cy, rx, ry){
+  var dx=cx-x0, dy=cy-y0;
+  var a=(dx*dx)/(rx*rx)+(dy*dy)/(ry*ry);
+  var b=2*(((x0-cx)*dx)/(rx*rx)+((y0-cy)*dy)/(ry*ry));
+  var c=((x0-cx)*(x0-cx))/(rx*rx)+((y0-cy)*(y0-cy))/(ry*ry)-1;
+  var disc=b*b-4*a*c;
+  if(a<1e-6 || disc<0) return null;
+  var root=Math.sqrt(disc);
+  var t1=(-b-root)/(2*a), t2=(-b+root)/(2*a);
+  var t=t1>0.02&&t1<0.98?t1:(t2>0.02&&t2<0.98?t2:null);
+  if(t==null) return null;
+  return {x:x0+dx*t, y:y0+dy*t, t:t};
+}
+function chipOnFelt(x, y, w, h, felt){
+  var nx=(x-felt.cx)/Math.max(1, felt.rx-2), ny=(y-felt.cy)/Math.max(1, felt.ry-2);
+  return nx*nx+ny*ny<=1;
+}
+function clearBetSpot(spot, seat, felt, w, h, placed){
+  var dx=felt.cx-seat.x, dy=felt.cy-seat.y, len=Math.hypot(dx, dy)||1;
+  var ux=dx/len, uy=dy/len;
+  var hit=ellipseHit(seat.x, seat.y, felt.cx, felt.cy, felt.rx, felt.ry);
+  var railAlong=hit?Math.hypot(hit.x-seat.x, hit.y-seat.y):Math.min(len*0.28, 18);
+  var maxAlong=Math.max(railAlong+4, len-10);
+  var along, x, y, r, k, blocked, best=null, bestScore=1e9, score, pad;
+  for(pad=1; pad>=0; pad--){
+    for(along=railAlong+2; along<=maxAlong; along+=1){
+      x=seat.x+ux*along; y=seat.y+uy*along;
+      if(!chipOnFelt(x, y, w, h, felt)) continue;
+      r=rectOf(x, y, w, h); blocked=false;
+      for(k=0;k<placed.length;k++){ if(hits(r, placed[k], pad)){ blocked=true; break; } }
+      if(!blocked) return {x:x, y:y};
+    }
+  }
+  for(along=railAlong+2; along<=maxAlong; along+=1){
+    x=seat.x+ux*along; y=seat.y+uy*along;
+    r=rectOf(x, y, w, h); score=chipOnFelt(x, y, w, h, felt)?0:40;
+    for(k=0;k<placed.length;k++){
+      if(!hits(r, placed[k], 0)) continue;
+      var ox=Math.min(r.r, placed[k].r)-Math.max(r.l, placed[k].l);
+      var oy=Math.min(r.b, placed[k].b)-Math.max(r.t, placed[k].t);
+      score+=Math.max(0, ox)*Math.max(0, oy);
+    }
+    score+=along*0.01;
+    if(score<bestScore){ bestScore=score; best={x:x, y:y}; }
+  }
+  return best||spot;
+}
+function besideBetSpot(spot, seat, felt, size, placed){
+  var dx=felt.cx-seat.x, dy=felt.cy-seat.y, len=Math.hypot(dx, dy)||1;
+  var px=-dy/len, py=dx/len, ux=dx/len, uy=dy/len;
+  var tries=[], rad, ang, x, y;
+  tries.push([spot.x+px*(size*0.5+14), spot.y+py*(size*0.5+14)]);
+  tries.push([spot.x-px*(size*0.5+14), spot.y-py*(size*0.5+14)]);
+  tries.push([spot.x-ux*16+px*16, spot.y-uy*16+py*16]);
+  tries.push([spot.x-ux*16-px*16, spot.y-uy*16-py*16]);
+  tries.push([spot.x+ux*14+px*16, spot.y+uy*14+py*16]);
+  tries.push([spot.x+ux*14-px*16, spot.y+uy*14-py*16]);
+  for(rad=16; rad<=40; rad+=4){
+    for(ang=0; ang<16; ang++){
+      x=spot.x+Math.cos(ang*Math.PI/8)*rad;
+      y=spot.y+Math.sin(ang*Math.PI/8)*rad;
+      tries.push([x, y]);
+    }
+  }
+  var i, r, k, nHit, best=null, bestScore=1e9, score, distSeat, distSpot;
+  for(i=0;i<tries.length;i++){
+    x=tries[i][0]; y=tries[i][1];
+    distSpot=Math.hypot(x-spot.x, y-spot.y);
+    distSeat=Math.hypot(x-seat.x, y-seat.y);
+    if(distSpot>44 || distSeat>len*0.92) continue;
+    r=rectOf(x, y, size, size); nHit=0;
+    for(k=0;k<placed.length;k++){ if(hits(r, placed[k], 4)) nHit++; }
+    score=nHit*1000+distSpot;
+    if(nHit===0) return {x:x, y:y};
+    if(score<bestScore){ bestScore=score; best={x:x, y:y}; }
+  }
+  return best||{x:spot.x+px*18, y:spot.y+py*18};
 }
 function towardFelt(center, size, felt, w, h){
   var dx=felt.cx-center.x, dy=felt.cy-center.y, d=Math.sqrt(dx*dx+dy*dy)||1;
