@@ -441,7 +441,7 @@ function insertAsNextBB(st, src){
 }
 function livePlayers(st){ return st.players.filter(function(p){ return p.stack>0&&!p.out; }); }
 function posLabel(st, i){
-  var lv=st.players.filter(function(p){ return p.stack>0&&!p.out; });
+  var lv=st.players.filter(function(p){ return !p.out; });
   var n=lv.length, idx=lv.findIndex(function(p){ return p.i===i; });
   if(idx<0||st.button<0) return '';
   var bi=lv.findIndex(function(p){ return p.i===st.button; });
@@ -452,10 +452,14 @@ function posLabel(st, i){
   if(d===2) return 'BB';
   if(d===n-1) return 'CO';
   if(n>=6&&d===n-2) return 'HJ';
-  if(d===3) return n<=6?'UTG':'UTG';
+  if(d===3) return 'UTG';
   if(d===4) return 'UTG1';
-  if(d===5) return n>=10?'UTG2':'MP';
-  if(d===6) return n>=10?'MP':'MP';
+  if(n>=10 && d===5) return 'UTG2';
+  if(n>=10 && d===6) return 'MP';
+  if(n===9 && d===5) return 'MP';
+  if(n===9 && d===6) return 'LJ';
+  if(n>=10 && d===7) return 'LJ';
+  if(n<=8 && d===5) return 'MP';
   return 'MP';
 }
 

@@ -85,7 +85,83 @@ async function step(page){
   });
 }
 
-async function runViewport(browser, base, width, height){
+function overlapScript(){
+  return function(){
+    function rect(el){
+      var r=el.getBoundingClientRect();
+      return {l:r.left, t:r.top, r:r.right, b:r.bottom, w:r.width, h:r.height};
+    }
+    function hit(a, b){ return a.w>0 && a.h>0 && b.w>0 && b.h>0 && a.l<b.r-0.5 && b.l<a.r-0.5 && a.t<b.b-0.5 && b.t<a.b-0.5; }
+    function clipped(el, box){
+      var r=rect(el);
+      return r.l<box.l-1 || r.t<box.t-1 || r.r>box.r+1 || r.b>box.b+1;
+    }
+    var wrap=document.getElementById('tableWrap');
+    if(!wrap) return 'table missing';
+    var box=rect(wrap);
+    var rail={l:box.l, t:box.b-18, r:box.r, b:box.b, w:box.w, h:18};
+    var items=[];
+    function add(el, name){
+      if(!el) return;
+      var r=rect(el);
+      if(r.w<1 || r.h<1) return;
+      var st=getComputedStyle(el);
+      if(st.display==='none' || st.visibility==='hidden' || Number(st.opacity)===0) return;
+      items.push({name:name, r:r, el:el});
+    }
+    Array.prototype.forEach.call(wrap.querySelectorAll('.seat'), function(seat, i){
+      add(seat.querySelector('.plate'), 'panel '+i);
+      add(seat.querySelector('.hole'), 'cards '+i);
+      var tag=seat.querySelector('.tag');
+      if(tag && tag.textContent.trim()) add(tag, 'tag '+i);
+      if(clipped(seat.querySelector('.plate')||seat, box)) return;
+    });
+    add(document.getElementById('potBox'), 'banner');
+    add(document.getElementById('board'), 'board');
+    Array.prototype.forEach.call(wrap.querySelectorAll('.chip'), function(chip, n){ add(chip, 'chip '+n); });
+    add(wrap.querySelector('.dbtn'), 'dealer');
+    var i, j;
+    for(i=0;i<items.length;i++){
+      if(clipped(items[i].el, box)) return items[i].name+' clipped';
+      var stk=items[i].el.querySelector && items[i].el.querySelector('.stk');
+      if(stk){
+        var sr=rect(stk), pr=items[i].r;
+        if(sr.b>pr.b+1 || sr.t<pr.t-1 || sr.r>pr.r+1 || sr.l<pr.l-1) return items[i].name+' stack clipped';
+      }
+      var nm=items[i].el.querySelector && items[i].el.querySelector('.nm');
+      if(nm && nm.textContent.trim()){
+        var nr=rect(nm), plate=items[i].r;
+        if(nr.w>0 && nr.h>0 && (nr.b>plate.b+1 || nr.t<plate.t-1)) return items[i].name+' name clipped';
+      }
+      if(items[i].name!=='board' && hit(items[i].r, rail)) return items[i].name+' hits rail';
+      for(j=i+1;j<items.length;j++){
+        if(items[i].name.indexOf('chip')===0 && items[j].name.indexOf('chip')===0) continue;
+        if(hit(items[i].r, items[j].r)) return items[i].name+' overlaps '+items[j].name;
+      }
+    }
+    var labels=[].map.call(wrap.querySelectorAll('.seat .pos'), function(el){ return el.textContent.trim(); }).filter(Boolean);
+    var seen={};
+    for(i=0;i<labels.length;i++){
+      if(seen[labels[i]]) return 'duplicate position '+labels[i];
+      seen[labels[i]]=1;
+    }
+    var felt=document.getElementById('felt');
+    var board=document.getElementById('board');
+    var pot=document.getElementById('potBox');
+    if(felt && board && pot){
+      var fr=rect(felt), br=rect(board), pr=rect(pot);
+      if(br.l<fr.l-1 || br.r>fr.r+1 || br.t<fr.t-1 || br.b>fr.b+1) return 'board outside felt';
+      if(pr.l<fr.l-1 || pr.r>fr.r+1 || pr.t<fr.t-1 || pr.b>fr.b+1) return 'banner outside felt';
+      if(fr.w<box.w*0.42 || fr.h<box.h*0.28) return 'felt too small';
+    }
+    var sub=document.querySelector('#meta .sub');
+    if(sub && sub.scrollWidth>sub.clientWidth+1) return 'header stats clipped';
+    if(sub && sub.getClientRects().length>1) return 'header stats wrapped';
+    return '';
+  };
+}
+
+async function runViewport(browser, base, width, height, seats){
   var page=await browser.newPage();
   await page.setViewport({width:width, height:height, deviceScaleFactor:2, isMobile:true, hasTouch:true});
   await page.evaluateOnNewDocument(function(){
@@ -100,6 +176,7 @@ async function runViewport(browser, base, width, height){
   await page.evaluate(function(){ localStorage.clear(); });
   await page.reload({waitUntil:'networkidle0'});
   await page.evaluate(function(){ window.__cls=0; });
+  await page.select('#seats', String(seats||9));
   await page.click('#btnStart');
   await page.waitForSelector('#tableWrap .seat');
   await new Promise(function(r){ setTimeout(r, 80); });
@@ -115,6 +192,16 @@ async function runViewport(browser, base, width, height){
   var sawResult=false, guard=0, problem='';
   while(guard++<80){
     await new Promise(function(r){ setTimeout(r, 70); });
+    await page.evaluate(function(){
+      return new Promise(function(resolve){
+        var n=0;
+        (function wait(){
+          var busy=document.querySelector('#tableWrap .anim-deal, #tableWrap .anim-flip, #tableWrap .anim-bet, #tableWrap .anim-move, #tableWrap .anim-pop, #fx .anim-deal, #fx .anim-bet, #fx .anim-move');
+          if(!busy || n++>30) resolve();
+          else setTimeout(wait, 40);
+        })();
+      });
+    });
     var now=await sample(page);
     problem=same(locked.header, rect(now.header), width+' header')
       || same(locked.table, rect(now.table), width+' table')
@@ -123,6 +210,8 @@ async function runViewport(browser, base, width, height){
       || same(locked.prompt, rect(now.prompt), width+' prompt');
     if(now.scrollY||now.playScroll) problem=width+' page scrolled';
     if(problem) break;
+    var clashNow=await page.evaluate(overlapScript());
+    if(clashNow){ problem=width+'x'+height+' '+seats+' '+clashNow; break; }
     var st=await page.evaluate(function(){
       var pot=document.getElementById('potBox');
       return {
@@ -132,7 +221,48 @@ async function runViewport(browser, base, width, height){
         hand:(document.getElementById('meta')||{}).innerText||''
       };
     });
-    if(st.result || st.next || st.cont) sawResult=true;
+    if(st.result || st.next || st.cont){
+      sawResult=true;
+      var clash=await page.evaluate(function(){
+        function box(el){
+          var r=el.getBoundingClientRect(), i, c, u={l:r.left,t:r.top,r:r.right,b:r.bottom};
+          for(i=0;i<el.children.length;i++){
+            c=el.children[i].getBoundingClientRect();
+            if(!c.width&&!c.height) continue;
+            u.l=Math.min(u.l,c.left); u.t=Math.min(u.t,c.top); u.r=Math.max(u.r,c.right); u.b=Math.max(u.b,c.bottom);
+          }
+          return u;
+        }
+        function hit(a,b){ return a.l<b.r-1 && b.l<a.r-1 && a.t<b.b-1 && b.t<a.b-1; }
+        var seats=[].slice.call(document.querySelectorAll('#tableWrap .seat'));
+        var boxes=seats.map(box), i, j;
+        for(i=0;i<boxes.length;i++) for(j=i+1;j<boxes.length;j++) if(hit(boxes[i], boxes[j])) return 'seat overlap '+i+' '+j;
+        var pot=document.getElementById('potBox');
+        var hero=document.querySelector('#tableWrap .seat.hero');
+        if(pot && hero && hit(pot.getBoundingClientRect(), box(hero))) return 'banner overlaps hero';
+        if(pot && pot.scrollHeight>pot.clientHeight+2) return 'banner clipped';
+        var tick=document.getElementById('ticker');
+        if(tick && tick.firstElementChild){
+          var tr=tick.getBoundingClientRect(), lr=tick.firstElementChild.getBoundingClientRect();
+          if(tick.scrollTop<1 && lr.top<tr.top-1) return 'log clipped';
+        }
+        var cont=document.getElementById('btnContinue')||document.getElementById('btnNext');
+        if(cont){
+          var gap=window.innerHeight-cont.getBoundingClientRect().bottom;
+          if(gap>48) return 'empty space below controls '+Math.round(gap);
+        }
+        var meta=document.getElementById('meta');
+        var header=document.querySelector('#play header');
+        var topbar=document.getElementById('iosTop');
+        if(header && topbar && header.getBoundingClientRect().top < topbar.getBoundingClientRect().bottom-1) return 'header under top bar';
+        if(meta){
+          var sub=meta.querySelector('.sub');
+          if(sub && getComputedStyle(sub).color!=='rgb(255, 255, 255)') return 'header stats not white';
+        }
+        return '';
+      });
+      if(clash) problem=width+' '+clash;
+    }
     if(sawResult && (st.next || st.cont || st.result) && guard>8) break;
     if(!st.cont && !st.next) await step(page);
     else if(st.cont && !sawResult) await step(page);
@@ -154,13 +284,13 @@ async function main(){
   var browser=await puppeteer.launch({executablePath:chrome, headless:'new', args:['--no-sandbox','--disable-gpu']});
   var fail=0;
   try{
-    var views=[[390,844],[375,667]];
+    var views=[[390,844,9],[375,667,9],[390,844,10],[375,667,10]];
     for(var i=0;i<views.length;i++){
-      var out=await runViewport(browser, 'http://127.0.0.1:'+hosted.port, views[i][0], views[i][1]);
+      var out=await runViewport(browser, 'http://127.0.0.1:'+hosted.port, views[i][0], views[i][1], views[i][2]);
       if(out.problem){ fail++; console.error('FAIL: '+out.problem); }
-      if(!out.sawResult){ fail++; console.error('FAIL: '+views[i][0]+' hand never reached a result'); }
+      if(!out.sawResult){ fail++; console.error('FAIL: '+views[i][0]+' '+views[i][2]+' hand never reached a result'); }
       if(out.cls>0.01){ fail++; console.error('FAIL: '+views[i][0]+' CLS '+out.cls); }
-      else console.log(views[i][0]+'x'+views[i][1]+' CLS '+out.cls.toFixed(4)+' frame locked');
+      else console.log(views[i][0]+'x'+views[i][1]+' '+views[i][2]+'-handed CLS '+out.cls.toFixed(4)+' frame locked');
     }
   } finally {
     await browser.close();
