@@ -13,7 +13,13 @@ function $(id){ return document.getElementById(id); }
 function esc(s){
   return String(s==null?'':s).replace(/[&<>"]/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]; });
 }
-function show(id, on){ var el=$(id); if(el) el.classList.toggle('hidden', !on); }
+function show(id, on){
+  var el=$(id); if(el) el.classList.toggle('hidden', !on);
+  if(id==='play'){
+    var app=$('app');
+    if(app) app.classList.toggle('playing', !!on);
+  }
+}
 function money(n){ return E.chipText(n); }
 function cardHTML(c, cls){
   if(c==null) return '<div class="card back '+(cls||'')+'"></div>';
@@ -193,6 +199,77 @@ function bannerText(st){
   var uniq=[], hi;
   for(hi=0;hi<handBits.length;hi++) if(uniq.indexOf(handBits[hi])<0) uniq.push(handBits[hi]);
   return parts.join(' · ')+(uniq.length?' · '+uniq.join(' · '):'');
+}
+function shortHand(score){
+  var name=(score&&score.name)||compactHand(score)||'';
+  name=String(name).replace(/^a |^an /i,'');
+  if(/full house/i.test(name)) return 'Full house';
+  if(/straight flush/i.test(name)) return 'Straight flush';
+  if(/four/i.test(name)) return 'Quads';
+  if(/flush/i.test(name)) return 'Flush';
+  if(/straight/i.test(name)) return 'Straight';
+  if(/three/i.test(name)) return 'Trips';
+  if(/two pair/i.test(name)) return 'Two pair';
+  if(/pair/i.test(name)) return 'Pair';
+  return name.split(',')[0]||'Hand';
+}
+function shortBannerText(st){
+  var res=st&&st.result;
+  if(!res||res.type!=='showdown') return bannerText(st);
+  var pots=res.pots||[], hands=res.hands||{}, parts=[], pi, pt, ws, label, hand='';
+  for(pi=0;pi<pots.length;pi++){
+    pt=pots[pi]; ws=pt.winners||[]; if(!ws.length) continue;
+    label=pots.length>1?(String(pt.label||'pot').toLowerCase().indexOf('side')===0?'side':'main'):'';
+    if(ws.length>1) parts.push('Split'+(label&&label!=='main'?' '+label:'')+' '+bannerMoney(pt.amount));
+    else parts.push(st.players[ws[0]].name+(label?' '+label:'')+' '+bannerMoney(pt.amount));
+    if(!hand&&hands[ws[0]]) hand=shortHand(hands[ws[0]]);
+  }
+  if(!parts.length) return bannerText(st);
+  return parts.join(' · ')+(hand?' · '+hand:'');
+}
+function textOverflows(el){
+  if(!el) return false;
+  return el.scrollWidth>el.clientWidth+1 || el.scrollHeight>el.clientHeight+1;
+}
+function fitFont(el, start, min){
+  var size=start;
+  if(!el) return size;
+  el.style.fontSize=size+'px';
+  while(size>min && textOverflows(el)){
+    size=Math.max(min, Math.round((size-0.5)*10)/10);
+    el.style.fontSize=size+'px';
+  }
+  return size;
+}
+function shortenLine(text){
+  return String(text||'')
+    .replace(/\b[\w]+(?:, [\w]+)* and [\w]+ split the main pot\b/g, 'Split')
+    .replace(/\bsplit the main pot\b/g, 'Split')
+    .replace(/\b([\w]+) wins the side pot\b/g, '$1 side')
+    .replace(/Full house[^·]*/g, 'Full house')
+    .replace(/Straight,[^·]*/g, 'Straight')
+    .replace(/\s+·\s+/g, ' · ')
+    .trim();
+}
+function fitResultBoxes(){
+  var pot=$('potBox');
+  if(pot && pot.classList.contains('result')){
+    var start=window.innerHeight<=700?15:16;
+    fitFont(pot, start, 11);
+    if(textOverflows(pot)){
+      pot.textContent=(S && S.table && S.table.result)?shortBannerText(S.table):shortenLine(pot.textContent);
+      fitFont(pot, 11, 11);
+    }
+  }
+  var sum=document.querySelector('#controls .showsum');
+  if(sum){
+    fitFont(sum, window.innerHeight<=700?15:16, 11);
+    if(textOverflows(sum)){
+      var win=sum.querySelector('.winline');
+      if(win) win.textContent=(S && S.table && S.table.result)?shortBannerText(S.table):shortenLine(win.textContent);
+      fitFont(sum, 11, 11);
+    }
+  }
 }
 function ios(){
   return /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform==='MacIntel' && navigator.maxTouchPoints>1);
@@ -386,8 +463,10 @@ function renderTable(){
     var sent=bannerText(st);
     pot.className=(st.result.type==='showdown'?'result':'result noshow')+(S.celebrate?' big':'');
     pot.textContent=sent||'Hand complete';
+    fitResultBoxes();
   } else {
     pot.className='';
+    pot.style.fontSize='';
     pot.textContent='Pot '+money(E.potTotal(st));
   }
   var bhtml='';
@@ -396,6 +475,27 @@ function renderTable(){
   var logo=$('feltLogo');
   if(logo) logo.textContent=S.stakes+'  '+S.seatsN+'-handed';
   layoutSeats(st, order);
+  clearDealerFromPlates($('tableWrap'));
+  fitResultBoxes();
+}
+function clearDealerFromPlates(wrap){
+  var dealer=wrap && wrap.querySelector(':scope > .dbtn');
+  if(!dealer) return;
+  var felt=feltEllipse(wrap);
+  var guard=0;
+  while(guard++<16){
+    var dr=dealer.getBoundingClientRect(), hit=false;
+    Array.prototype.forEach.call(wrap.querySelectorAll('.seat .plate, .seat .tag'), function(plate){
+      var pr=plate.getBoundingClientRect();
+      if(pr.width<1||pr.height<1) return;
+      if(dr.left<pr.right+1 && pr.left<dr.right+1 && dr.top<pr.bottom+1 && pr.top<dr.bottom+1) hit=true;
+    });
+    if(!hit) return;
+    var x=parseFloat(dealer.style.left)||0, y=parseFloat(dealer.style.top)||0;
+    var vx=felt.cx-x, vy=felt.cy-y, len=Math.hypot(vx, vy)||1;
+    dealer.style.left=Math.round(x+vx/len*3)+'px';
+    dealer.style.top=Math.round(y+vy/len*3)+'px';
+  }
 }
 function layoutSeats(st, order){
   var wrap=$('tableWrap'); if(!wrap) return;
@@ -1760,6 +1860,7 @@ function renderControls(){
     box.classList.add('idle');
     box.innerHTML=showdownSummaryHTML()+'<button type="button" class="abtn next" id="btnContinue">Continue</button>';
     $('btnContinue').onclick=dismissHold;
+    fitResultBoxes();
     return;
   }
   if(S.status==='next'){
@@ -1767,6 +1868,7 @@ function renderControls(){
     box.classList.add('idle');
     box.innerHTML=showdownSummaryHTML()+'<button type="button" class="abtn next" id="btnNext">Next hand</button>';
     $('btnNext').onclick=goNext;
+    fitResultBoxes();
     return;
   }
   prompt.textContent='';
@@ -1777,26 +1879,60 @@ function lockPage(){
   document.documentElement.scrollTop=0;
   document.body.scrollTop=0;
 }
+function visibleHeight(){
+  var vv=window.visualViewport;
+  var h=vv&&vv.height?vv.height:window.innerHeight;
+  return Math.round(h);
+}
+function syncAppHeight(){
+  var app=$('app'), h=visibleHeight();
+  if(app) app.style.height=h+'px';
+  return h;
+}
+function measureTallestPanel(){
+  var controls=$('controls');
+  if(!controls) return 252;
+  var probe=document.createElement('div');
+  var cs=getComputedStyle(controls);
+  probe.style.cssText='position:absolute;left:-9999px;top:0;visibility:hidden;width:'+Math.max(controls.clientWidth, 280)+'px;display:flex;flex-direction:column;gap:'+cs.gap+';padding:'+cs.padding+';box-sizing:border-box';
+  probe.innerHTML='<div class="quick one"><button type="button" class="abtn bet">3-bet $40</button></div>'+
+    '<div class="acts"><button type="button" class="abtn fold">Fold</button><button type="button" class="abtn call">Call $10</button></div>'+
+    '<div class="acts three"><button type="button" class="abtn bet">1/3 $18</button><button type="button" class="abtn bet">1/2 $22</button><button type="button" class="abtn bet">3/4 $28</button></div>'+
+    '<div class="acts"><button type="button" class="abtn bet">Pot $33</button><button type="button" class="abtn danger">All-in $200</button></div>'+
+    '<div class="custom"><input aria-label="Raise to"><button type="button">Go</button></div>';
+  document.body.appendChild(probe);
+  var h=Math.ceil(probe.getBoundingClientRect().height);
+  probe.remove();
+  return Math.max(h, 220);
+}
 function lockPlayFrame(force){
-  var play=$('play'), wrap=$('tableWrap'), controls=$('controls');
-  if(!play||play.classList.contains('hidden')||!wrap||!controls) return;
-  var key=window.innerWidth+'x'+window.innerHeight;
-  if(!force && lockPlayFrame.key===key && lockPlayFrame.h){
+  var play=$('play'), wrap=$('tableWrap'), controls=$('controls'), app=$('app');
+  if(!play||play.classList.contains('hidden')||!wrap||!controls||!app) return;
+  var vh=syncAppHeight();
+  var width=window.innerWidth;
+  if(!force && lockPlayFrame.h && lockPlayFrame.w===width && Math.abs(vh-(lockPlayFrame.vh||0))<=80){
     play.classList.add('framed');
-    play.style.setProperty('--table-h', lockPlayFrame.h+'px');
+    app.style.setProperty('--table-h', lockPlayFrame.h+'px');
+    wrap.classList.toggle('short', lockPlayFrame.h<230);
     return;
   }
-  var idle=controls.classList.contains('idle');
-  play.classList.remove('framed');
-  play.style.removeProperty('--table-h');
-  if(idle) controls.classList.remove('idle');
-  var h=wrap.clientHeight;
-  if(idle) controls.classList.add('idle');
+  var header=play.querySelector('header');
+  var ticker=$('ticker'), prompt=$('prompt'), err=$('err');
+  var panel=measureTallestPanel();
+  controls.style.minHeight=panel+'px';
+  var tickStyle=ticker?getComputedStyle(ticker):null;
+  var tickMargin=tickStyle?(parseFloat(tickStyle.marginTop)||0)+(parseFloat(tickStyle.marginBottom)||0):0;
+  var used=(header?header.offsetHeight:0)+(ticker?ticker.offsetHeight:0)+tickMargin+(prompt?prompt.offsetHeight:0)+(err?err.offsetHeight:0)+panel;
+  var appStyle=getComputedStyle(app);
+  var pad=(parseFloat(appStyle.paddingTop)||0)+(parseFloat(appStyle.paddingBottom)||0);
+  var h=Math.floor(app.clientHeight-pad-used);
   if(h<80) return;
-  lockPlayFrame.key=key;
+  lockPlayFrame.w=width;
+  lockPlayFrame.vh=vh;
   lockPlayFrame.h=h;
   play.classList.add('framed');
-  play.style.setProperty('--table-h', h+'px');
+  app.style.setProperty('--table-h', h+'px');
+  wrap.classList.toggle('short', h<230);
 }
 function renderPlay(){
   show('start', false); show('rebuyScreen', false); show('endScreen', false); show('play', true);
@@ -1846,14 +1982,20 @@ function renderEnd(){
     '<p data-export-status class="ok"></p>'+
     '<div class="row"><button type="button" class="hbtn primary" id="btnShare3">Export hand history</button><button type="button" class="hbtn" id="btnCopy3">Copy</button><button type="button" class="hbtn" id="btnNew">New session</button></div>'+
     '<textarea class="export" readonly spellcheck="false" aria-label="Hand history JSON" style="max-width:720px;min-height:180px"></textarea>'+
-    '<p><a href="../index.html">Back to cash rehearsal</a></p>';
+    '<p><a id="btnVegasHome" href="./">Back to Vegas setup</a></p>';
   fillExport(JSON.stringify(exp, null, 2));
   $('btnShare3').onclick=shareOrDownload;
   $('btnCopy3').onclick=function(){ copyText(exportText()); };
   $('btnNew').onclick=function(){
     if(!confirm('Start a new Vegas session? Export this one first if you still need it.')) return;
-    clearSave(); S=null; rng=null; showStart();
+    goVegasHome();
   };
+  $('btnVegasHome').onclick=function(ev){ ev.preventDefault(); goVegasHome(); };
+}
+function goVegasHome(){
+  clearSave();
+  S=null; rng=null;
+  location.href='./';
 }
 function clearHoldTimers(){
   if(holdTimer){ clearTimeout(holdTimer); holdTimer=null; }
@@ -2004,6 +2146,7 @@ function bind(){
   $('btnExport').onclick=openExport;
   $('btnCash').onclick=function(){
     if(S&&!S.complete&&!confirm('Leave this Vegas session? It stays saved on this device.')) return;
+    if(S&&S.complete){ goVegasHome(); return; }
     location.href='../index.html';
   };
   if($('room')) $('room').onchange=syncCustom;
@@ -2011,17 +2154,27 @@ function bind(){
   if(play) play.addEventListener('pointerdown', function(){ if(!motionOff()) finishAnims(); }, true);
   showStart();
   window.addEventListener('scroll', lockPage, {passive:true});
-  window.addEventListener('resize', function(){
+  function onViewportMaybeRelock(){
+    var vh=visibleHeight();
+    var width=window.innerWidth;
+    if(lockPlayFrame.h && lockPlayFrame.w===width && Math.abs(vh-(lockPlayFrame.vh||0))<=80) return;
     var wrap=$('tableWrap');
     if(wrap) wrap.classList.remove('tight');
-    lockPlayFrame.key='';
+    lockPlayFrame.h=0;
     if(S && $('play') && !$('play').classList.contains('hidden')){
       renderControls();
       lockPlayFrame(true);
       renderTable();
     }
+  }
+  window.addEventListener('resize', onViewportMaybeRelock);
+  window.addEventListener('orientationchange', function(){
+    lockPlayFrame.h=0;
+    onViewportMaybeRelock();
   });
+  if(window.visualViewport) window.visualViewport.addEventListener('resize', onViewportMaybeRelock);
 }
+window.__fitVegasResults=fitResultBoxes;
 if(document.readyState==='loading') document.addEventListener('DOMContentLoaded', bind);
 else bind();
 
