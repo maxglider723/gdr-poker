@@ -175,7 +175,8 @@ header .hbtn{padding:0 10px;white-space:nowrap;flex:0 0 auto;height:40px;min-hei
 #err{height:16px;flex:0 0 16px;overflow:hidden}
 #err:empty{height:0;flex-basis:0;padding:0}
 #controls{padding:4px 8px calc(4px + env(safe-area-inset-bottom));display:flex;flex-direction:column;justify-content:flex-end;gap:6px;flex:0 0 252px;height:252px;overflow:hidden}
-#controls.idle{justify-content:flex-end;flex:0 0 auto;height:auto}
+#controls.idle{justify-content:flex-end}
+#play.framed #tableWrap{flex:0 0 var(--table-h);height:var(--table-h);max-height:var(--table-h)}
 .abtn,.hbtn{flex:0 0 auto}
 .quick{display:grid;grid-template-columns:1fr 1fr;gap:6px}
 .quick.one{grid-template-columns:1fr}
@@ -220,6 +221,9 @@ textarea.export{width:100%;flex:1;min-height:140px;border-radius:10px;border:1px
   .seat .hole,.seat .hole.mini,.seat .hole.empty{height:22px;flex-basis:22px}
   .seat .hole.shown{height:34px;flex-basis:34px;margin:0 0 3px}
   .seat .hole.shown .card{--cw:20px}
+  #tableWrap.showdown .seat .hole.shown{height:24px;flex-basis:24px;margin:0 0 1px}
+  #tableWrap.showdown .seat .hole.shown .card{--cw:16px}
+  #tableWrap.showdown .seat:not(.hero) .hole.shown{position:absolute;left:50%;bottom:100%;margin:0;transform:translate(-50%,-2px);z-index:8}
   .seat .tag{height:16px;line-height:14px;font-size:11px;margin-top:0;flex-basis:16px}
   #tableWrap{--seat-h:96px;--hero-h:118px}
   .seat .nm{font-size:12px}
@@ -266,13 +270,15 @@ textarea.export{width:100%;flex:1;min-height:140px;border-radius:10px;border:1px
   .chip{height:14px;font-size:9px;padding:0 3px 0 1px;gap:2px}
   .chip .caschip{width:10px;height:10px}
   .dbtn{width:22px;height:22px;font-size:8px}
-  #potBox.result{max-width:56%;width:56%;font-size:11px;padding:4px 6px}
+  #potBox.result{max-width:52%;width:52%;font-size:10px;padding:2px 5px;min-height:26px;line-height:1.15}
   #tableWrap{--bw:22px;--hw:22px}
   #tableWrap.tight .seat{--seat-h:52px}
   #tableWrap.tight .seat .plate{height:40px}
   #tableWrap.ten{--sw:58px}
 #tableWrap.ten .seat:not(.hero){width:58px}
-  #tableWrap.tight .seat .hole.shown,#tableWrap.showdown .seat .hole.shown{height:20px;flex-basis:20px;margin:0 0 1px}
+  #tableWrap.tight .seat .hole.shown,#tableWrap.showdown .seat .hole.shown{height:18px;flex-basis:18px;margin:0 0 1px}
+  #tableWrap.showdown .seat .hole.shown .card{--cw:13px}
+#tableWrap.showdown .seat:not(.hero) .hole.shown{position:absolute;left:50%;bottom:100%;margin:0;transform:translate(-50%,-2px);z-index:8}
   .seat.hero .hole,.seat.hero .hole.hero-cards{min-height:calc(var(--hw)*1.4);height:calc(var(--hw)*1.4);flex-basis:calc(var(--hw)*1.4)}
   .seat.hero .hole .card{--cw:var(--hw);display:flex}
   #board{gap:2px}

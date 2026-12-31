@@ -306,9 +306,9 @@ async function runViewport(browser, base, width, height, seats){
       return !!(document.getElementById('btnContinue') || document.getElementById('btnNext') || (controls && controls.classList.contains('idle')) || (pot && pot.classList.contains('result')));
     });
     problem=same(locked.header, rect(now.header), width+' header');
+    problem=problem || same(locked.table, rect(now.table), width+' table');
     if(!showingResult){
       problem=problem
-        || same(locked.table, rect(now.table), width+' table')
         || same(locked.controls, rect(now.controls), width+' controls')
         || same(locked.ticker, rect(now.ticker), width+' ticker')
         || same(locked.prompt, rect(now.prompt), width+' prompt');
