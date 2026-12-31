@@ -6,6 +6,7 @@ var E=GdrVegasEngine, G=GdrVegas;
 var KEY='gdrVegas.v1';
 var NEXT_KEY='gdrVegasNext';
 var S=null, rng=null;
+var holdView=null, holdTimer=null, holdTick=null;
 
 function $(id){ return document.getElementById(id); }
 function esc(s){
@@ -236,13 +237,17 @@ function renderTable(){
   var st=S.table, wrap=$('tableWrap');
   if(!st||!wrap) return;
   var order=seatOrder(st);
-  var showAll=(st.phase==='done'&&st.result&&st.result.type==='showdown')||!!st.revealed;
+  var holding=!!(S.awaitingContinue&&holdView);
+  var showCards=holding?!!holdView.cardsUp:((st.phase==='done'&&st.result&&st.result.type==='showdown')||!!st.revealed);
+  var showResult=!holding||!!holdView.result;
+  var boardN=holding?holdView.boardN:st.board.length;
+  var showAll=showCards;
   wrap.classList.toggle('showdown', !!showAll);
-  var winners=(st.result&&st.result.winners)||[];
+  var winners=showResult?(st.result&&st.result.winners)||[]:[];
   var html='';
   order.forEach(function(p){
     var isHero=p.name==='Max';
-    var faceUp=p.inHand&&!p.folded&&p.hole&&p.hole.length===2&&(p.shown||showAll);
+    var faceUp=p.inHand&&!p.folded&&p.hole&&p.hole.length===2&&(showCards||(!holding&&p.shown));
     var win=winners.indexOf(p.i)>=0&&st.phase==='done';
     var verb=actionVerb(p.last);
     var cls='seat'+(isHero?' hero':'')+(p.inHand&&p.folded?' folded':'')+(st.phase==='betting'&&st.toAct===p.i?' active':'')+(win?' winner':'');
@@ -274,7 +279,7 @@ function renderTable(){
     btn.addEventListener('click', function(ev){ ev.stopPropagation(); openTips(); });
   });
   var pot=$('potBox');
-  if(st.phase==='done'&&st.result){
+  if(st.phase==='done'&&st.result&&showResult){
     var sent=E.winSentence(st);
     pot.className=(st.result.type==='showdown'?'result':'result noshow')+(S.celebrate?' big':'');
     pot.textContent=sent||'Hand complete';
@@ -283,7 +288,7 @@ function renderTable(){
     pot.textContent='Pot '+money(E.potTotal(st));
   }
   var bhtml='';
-  for(var i=0;i<5;i++) bhtml+=i<st.board.length?cardHTML(st.board[i]):'<div class="slot"></div>';
+  for(var i=0;i<5;i++) bhtml+=i<boardN?cardHTML(st.board[i]):'<div class="slot"></div>';
   $('board').innerHTML=bhtml;
   var logo=$('feltLogo');
   if(logo) logo.textContent=S.stakes+'  '+S.seatsN+'-handed';
@@ -562,6 +567,17 @@ function renderControls(){
     }
     return;
   }
+  if(S.awaitingContinue){
+    if(!holdView||!holdView.result){
+      prompt.textContent=holdView&&holdView.cardsUp?'Dealing the rest of the board…':'Cards are face up.';
+      box.innerHTML='';
+      return;
+    }
+    prompt.textContent=S.lastSentence||'Hand complete.';
+    box.innerHTML='<button type="button" class="abtn next" id="btnContinue">Continue</button>';
+    $('btnContinue').onclick=dismissHold;
+    return;
+  }
   if(S.status==='next'){
     prompt.textContent=S.lastSentence||'Hand complete.';
     box.innerHTML='<button type="button" class="abtn next" id="btnNext">Next hand</button>';
@@ -621,8 +637,70 @@ function renderEnd(){
     clearSave(); S=null; rng=null; showStart();
   };
 }
+function clearHoldTimers(){
+  if(holdTimer){ clearTimeout(holdTimer); holdTimer=null; }
+  if(holdTick){ clearTimeout(holdTick); holdTick=null; }
+}
+function reducedMotion(){
+  return window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
+function armHoldAdvance(){
+  clearHoldTimers();
+  holdTimer=setTimeout(function(){ dismissHold(); }, 4000);
+}
+function stepHold(){
+  if(!S||!S.awaitingContinue||!holdView) return;
+  var full=(S.table.board||[]).length;
+  if(!holdView.cardsUp){
+    holdView.cardsUp=true;
+    renderPlay();
+    holdTick=setTimeout(stepHold, 700);
+    return;
+  }
+  if(holdView.boardN<full){
+    holdView.boardN++;
+    renderPlay();
+    holdTick=setTimeout(stepHold, 650);
+    return;
+  }
+  holdView.result=true;
+  renderPlay();
+  armHoldAdvance();
+}
+function beginHold(){
+  clearHoldTimers();
+  var st=S.table, full=(st.board||[]).length;
+  var runout=!!S.sawRunout && S.runoutFrom!=null && S.runoutFrom<full;
+  if(!runout||reducedMotion()){
+    holdView={cardsUp:true, boardN:full, result:true};
+    return;
+  }
+  holdView={cardsUp:false, boardN:S.runoutFrom, result:false};
+  holdTick=setTimeout(stepHold, 450);
+}
+function dismissHold(){
+  if(!S||!S.awaitingContinue) return;
+  clearHoldTimers();
+  if(holdView&&!holdView.result){
+    holdView={cardsUp:true, boardN:(S.table.board||[]).length, result:true};
+    renderPlay();
+    armHoldAdvance();
+    return;
+  }
+  holdView=null;
+  try{ G.releaseHold(S, rng); save(); render(); }
+  catch(e){ flash(e.message||String(e)); }
+}
 function render(){
   if(!S){ showStart(); return; }
+  if(S.awaitingContinue){
+    if(!holdView) beginHold();
+    renderPlay();
+    if(holdView&&holdView.result&&!holdTimer) armHoldAdvance();
+    return;
+  }
+  clearHoldTimers();
+  holdView=null;
   if(S.status==='rebuy') return renderRebuy();
   if(S.status==='complete'||S.complete) return renderEnd();
   renderPlay();
@@ -636,7 +714,10 @@ function showStart(){
   syncCustom();
 }
 function goNext(){
-  try{ G.nextHand(S, rng); save(); render(); }
+  try{
+    if(S.awaitingContinue) G.releaseHold(S, rng);
+    G.nextHand(S, rng); save(); render();
+  }
   catch(e){ flash(e.message||String(e)); }
 }
 function act(spec){

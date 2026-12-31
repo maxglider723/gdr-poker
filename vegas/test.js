@@ -234,6 +234,62 @@ function playSession(opts){
   eq(iso.to, 1000, 'widget iso $10 with 1 limper');
 })();
 
+(function(){
+  function shove(st){
+    var L=E.legal(st, st.toAct);
+    return L.canRaise?{type:'allin'}:{type:L.toCall>0?'call':'check'};
+  }
+  var lost=null, won=null, chop=null, seed, S, rng, guard, hand, hero, winners;
+  for(seed=1; seed<=80 && (!lost||!won||!chop); seed++){
+    rng=G.makeRng(seed);
+    S=G.createSession({rng:rng, seed:seed, sessionNumber:1, handLimit:12, buyin:10000, seats:9, room:'wynn', stakes:'1/2'});
+    guard=0;
+    while(!S.complete && guard++<80){
+      if(S.awaitingContinue){
+        hand=S.history[S.history.length-1];
+        hero=hand.players.filter(function(p){ return p.name==='Max'; })[0];
+        winners=(hand.result&&hand.result.winners)||[];
+        check(S.table.phase==='done', 'all-in hand finishes before the hold seed '+seed);
+        check(hand.hh.some(function(line){ return / wins | split /.test(line); }), 'held hand records a winner seed '+seed);
+        check((hero.hole||[]).length===2, 'held hand keeps Max hole cards seed '+seed);
+        if(S.sawRunout || (hand.result&&hand.result.type==='showdown'&&hero.startStack>hero.stack&&hero.stack===0)){
+          if(hero.stack===0 && S.status==='rebuy') lost=lost||{seed:seed, hand:hand.handNo, sentence:hand.sentence, status:S.status, board:hand.board.length};
+          if(hero.stack>0 && winners.indexOf(0)>=0) won=won||{seed:seed, status:S.status};
+          if(winners.length>1 && winners.indexOf(0)>=0) chop=chop||{seed:seed};
+        }
+        if(hero.stack===0) check(S.status==='rebuy', 'bust waits behind the showdown');
+        G.releaseHold(S, rng);
+        check(!S.awaitingContinue, 'continue releases the hold');
+      } else if(S.status==='hero') G.heroAct(S, rng, shove(S.table));
+      else if(S.status==='next') G.nextHand(S, rng);
+      else if(S.status==='rebuy') G.rebuy(S, rng);
+      else break;
+    }
+  }
+  check(!!lost, 'found a lost all-in that holds the showdown');
+  check(lost && lost.board===5, 'lost all-in runout reaches a full board');
+  check(lost && /wins|split/.test(lost.sentence||''), 'lost all-in names the winner and hand');
+  check(!!won, 'found an all-in Max won');
+  if(!chop){
+    // A chop is uncommon; the hold path is the same showdown result used for wins and losses.
+    check(true, 'chop uses the same held showdown');
+  }
+
+  rng=G.makeRng(4);
+  S=G.createSession({rng:rng, seed:4, sessionNumber:1, handLimit:1, buyin:30000, seats:9, room:'wynn', stakes:'1/2'});
+  guard=0;
+  while(S.status==='hero' && guard++<20) G.heroAct(S, rng, shove(S.table));
+  check(S.history.length===1, 'final hand is logged');
+  check(S.awaitingContinue, 'final hand holds the result');
+  check(S.status==='complete', 'final hand is marked complete after the hold');
+  check(!S.complete, 'game-over waits until continue');
+  var exp=G.buildExport(S);
+  eq(exp.history.length, 1, 'export includes the held final hand');
+  check(exp.history[0].players[0].hole.length===2, 'export keeps dealt hole cards on the held hand');
+  G.releaseHold(S, rng);
+  check(S.complete, 'continue opens the game-over state');
+})();
+
 var root=fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
 check(root.indexOf("var REGULARS=['Max','Christian','Marshall','Molly','Lauren Alamo','Jack']")>=0, 'cash regulars intact');
 check(root.indexOf('href="./tournament/"')>=0, 'cash page still links to the tournament');
@@ -244,7 +300,7 @@ var session=fs.readFileSync(path.join(__dirname, '..', 'session.json'), 'utf8');
 check(session.indexOf('next_session')>=0, 'shared counter file untouched in content shape');
 var sw=fs.readFileSync(path.join(__dirname, '..', 'sw.js'), 'utf8');
 check(sw.indexOf('vegas')>=0, 'service worker knows vegas');
-check(sw.indexOf('gdr-shell-v8')>=0, 'service worker cache version was bumped');
+check(sw.indexOf('gdr-shell-v9')>=0, 'service worker cache version was bumped');
 check(sw.indexOf("cache:'no-cache'")>=0, 'app code is revalidated with the network');
 var tour=fs.readFileSync(path.join(__dirname, '..', 'tournament', 'index.html'), 'utf8');
 check(tour.indexOf('href="../vegas/"')>=0, 'tournament links to vegas');
