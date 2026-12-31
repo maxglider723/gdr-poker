@@ -414,6 +414,7 @@ function layoutSeats(st, order){
   var n=order.length;
   if(!n||seats.length!==n) return;
   wrap.classList.toggle('ten', n>=10);
+  wrap.style.setProperty('--hw', boardFloor()+'px');
   var sizes=seats.map(seatSize);
   var centers=seatCenters(n, TW, TH, sizes);
   if(!wrap.classList.contains('tight') && !layoutSeats.retry){
@@ -802,15 +803,15 @@ function layoutSeats(st, order){
     var hr=heroHole.getBoundingClientRect();
     if(hr.height<2) return;
     var heroTop=hr.top-wrap.getBoundingClientRect().top;
-    if(potCy+ph/2>heroTop-16){
-      potCy=heroTop-16-ph/2;
+    if(potCy+ph/2>heroTop-28){
+      potCy=heroTop-28-ph/2;
       boardCy=potCy-ph/2-3-bh/2;
     }
     if(feltBot-feltTop>=bh+ph+32){
       boardCy=Math.max(boardCy, feltTop+15+bh/2);
       potCy=Math.max(potCy, boardCy+bh/2+3+ph/2);
-      if(potCy+ph/2>heroTop-16){
-        potCy=heroTop-16-ph/2;
+      if(potCy+ph/2>heroTop-28){
+        potCy=heroTop-28-ph/2;
         boardCy=Math.min(boardCy, potCy-ph/2-3-bh/2);
       }
     }
@@ -833,7 +834,7 @@ function layoutSeats(st, order){
     var hr=heroHole.getBoundingClientRect();
     if(hr.height<2) return;
     var heroTop=hr.top-wrap.getBoundingClientRect().top;
-    if(potCy+ph/2>heroTop-16) potCy=heroTop-16-ph/2;
+    if(potCy+ph/2>heroTop-28) potCy=heroTop-28-ph/2;
     if(boardCy+bh/2>potCy-ph/2-3) boardCy=potCy-ph/2-3-bh/2;
     if(boardCy+bh/2>heroTop-3) boardCy=heroTop-3-bh/2;
   })();
@@ -886,119 +887,43 @@ function layoutSeats(st, order){
     if(r.width<1 || r.height<1) return;
     placed.push({l:r.left-wrapBox.left, t:r.top-wrapBox.top, r:r.right-wrapBox.left, b:r.bottom-wrapBox.top});
   }
-  addBox(pot); addBox(board);
-  Array.prototype.forEach.call(wrap.querySelectorAll('.seat .plate, .seat .hole, .seat .tag, #board .card, .seat .hole .card'), addBox);
-  var plateCenters=seats.map(function(el, k){
-    var plate=el.querySelector('.plate');
-    if(!plate) return centers[k];
-    var pr=plate.getBoundingClientRect();
-    return {x:pr.left-wrapBox.left+pr.width/2, y:pr.top-wrapBox.top+pr.height/2};
-  });
-  var betSpots=[];
-  order.forEach(function(p, k){
-    betSpots[k]=betSpotOnFelt(plateCenters[k], felt, 36, 22);
-  });
-  order.forEach(function(p, k){
-    if(p.bet>0 && st.phase!=='done'){
-      var chipEl=document.createElement('div');
-      var agg=st.streetAggressor===p.i && st.phase==='betting';
-      chipEl.className='chip'+(agg?' agg':'');
-      chipEl.innerHTML='<span class="caschip '+chipClass(p.bet)+'"></span><span class="betamt">'+money(p.bet)+'</span>';
-      wrap.appendChild(chipEl);
-      var cw=chipEl.offsetWidth||54, ch=chipEl.offsetHeight||22;
-      var cs=clearBetSpot(betSpotOnFelt(plateCenters[k], felt, cw, ch), plateCenters[k], felt, cw, ch, placed);
-      chipEl.style.left=Math.round(cs.x)+'px'; chipEl.style.top=Math.round(cs.y)+'px';
-      chipEl.setAttribute('data-seat', String(k));
-      placed.push(rectOf(cs.x, cs.y, cw, ch));
-      betSpots[k]=cs;
-    }
-  });
-  order.forEach(function(p, k){
-    if(p.i===st.button && st.phase!=='done'){
-      var d=document.createElement('div');
-      d.className='dbtn'; d.title='Dealer button'; d.textContent='D';
-      wrap.appendChild(d);
-      var dw=d.offsetWidth||28, dh=d.offsetHeight||28;
-      var spot=betSpots[k]||betSpotOnFelt(plateCenters[k], felt, dw, dh);
-      var puck=besideBetSpot(spot, plateCenters[k], felt, Math.max(dw, dh), placed);
-      d.style.left=Math.round(puck.x)+'px'; d.style.top=Math.round(puck.y)+'px';
-      d.setAttribute('data-seat', String(k));
-      placed.push(rectOf(puck.x, puck.y, dw, dh));
-    }
-  });
-  (function separateBoardAndBanner(){
-    var feltNow=feltEllipse(wrap);
-    var br=board.getBoundingClientRect(), pr=pot.getBoundingClientRect();
-    var wr=wrap.getBoundingClientRect();
-    if(!(br.left<pr.right-0.5 && pr.left<br.right-0.5 && br.top<pr.bottom-0.5 && pr.top<br.bottom-0.5)) return;
-    var bh=br.height, ph=pr.height;
-    var top=feltNow.cy-feltNow.ry+4, bot=feltNow.cy+feltNow.ry-4;
-    var boardCy=Math.max(top+bh/2, Math.min(feltNow.cy-ph/2-4, bot-ph-bh/2-4));
-    var potCy=Math.min(bot-ph/2, boardCy+bh/2+4+ph/2);
-    if(potCy-ph/2<boardCy+bh/2+3) boardCy=Math.max(top+bh/2, potCy-ph/2-3-bh/2);
-    board.style.top=Math.round(boardCy)+'px';
-    pot.style.top=Math.round(potCy)+'px';
-  })();
-  liftBoardOffHero(wrap);
-  separateChipsFromTable(wrap, plateCenters, felt);
-  clampChipsToFelt(wrap);
-  placeChipsOnRim(wrap);
-  settleChipGaps(wrap);
-  keepChipsNearSeats(wrap);
-  separateTagsFromEachOther(wrap);
-  placeChipsOnSeatLines(wrap);
-  nudgeIllegalBetSpots(wrap);
-  nudgeIllegalBetSpots(wrap);
-  placeChipsOnSeatLines(wrap);
-  placeChipsOnSeatLines(wrap);
-  separateBoardAndPot(wrap);
-  repairBetSpots(wrap);
-  clearDealerFromCards(wrap);
-  separateDealerFromPot(wrap);
-  (function placeDealerClear(){
-    var dealer=wrap.querySelector(':scope > .dbtn');
-    if(!dealer) return;
-    var dk=Number(dealer.getAttribute('data-seat'));
-    var dseatEl=wrap.querySelectorAll('.seat')[dk];
-    var dplate=dseatEl && dseatEl.querySelector('.plate');
-    if(!dplate) return;
-    var wrapBox=wrap.getBoundingClientRect();
-    var feltNow=feltEllipse(wrap);
-    var dseat={x:dplate.getBoundingClientRect().left-wrapBox.left+dplate.getBoundingClientRect().width/2, y:dplate.getBoundingClientRect().top-wrapBox.top+dplate.getBoundingClientRect().height/2};
-    var chip=wrap.querySelector(':scope > .chip[data-seat="'+dk+'"]');
-    var spot=chip?{x:parseFloat(chip.style.left)||0, y:parseFloat(chip.style.top)||0}:betSpotOnFelt(dseat, feltNow, 22, 22);
-    var placed=[];
-    Array.prototype.forEach.call(wrap.querySelectorAll('.seat .plate, .seat .tag, .seat .hole .card, #board, #potBox, :scope > .chip'), function(el){
-      var r=el.getBoundingClientRect();
-      if(r.width<1 || r.height<1) return;
-      placed.push({l:r.left-wrapBox.left, t:r.top-wrapBox.top, r:r.right-wrapBox.left, b:r.bottom-wrapBox.top});
-    });
-    var puck=besideBetSpot(spot, dseat, feltNow, dealer.offsetWidth||22, placed);
-    dealer.style.left=Math.round(puck.x)+'px';
-    dealer.style.top=Math.round(puck.y)+'px';
-    var size=dealer.offsetWidth||22, rad, ang, gx, gy, dr, hit, pi;
-    function dealerHits(){
-      dr=dealer.getBoundingClientRect();
-      var box={l:dr.left-wrapBox.left, t:dr.top-wrapBox.top, r:dr.right-wrapBox.left, b:dr.bottom-wrapBox.top};
-      for(pi=0;pi<placed.length;pi++) if(hits(box, placed[pi], 2)) return true;
-      return false;
-    }
-    if(dealerHits()){
-      for(rad=14; rad<=42; rad+=2){
-        for(ang=0; ang<24; ang++){
-          gx=spot.x+Math.cos(ang*Math.PI/12)*rad;
-          gy=spot.y+Math.sin(ang*Math.PI/12)*rad;
-          if(Math.hypot(gx-dseat.x, gy-dseat.y)>Math.max(42, Math.hypot(dseat.x-feltNow.cx, dseat.y-feltNow.cy)*0.85)) continue;
-          var nx=(gx-feltNow.cx)/Math.max(1, feltNow.rx-2), ny=(gy-feltNow.cy)/Math.max(1, feltNow.ry-2);
-          if(nx*nx+ny*ny>1.05) continue;
-          dealer.style.left=Math.round(gx)+'px';
-          dealer.style.top=Math.round(gy)+'px';
-          if(!dealerHits()){ rad=99; break; }
-        }
-      }
-    }
-  })();
+  clampSeatsAboveRail(wrap, seats);
+  clearBoardOffPlates(wrap);
+  placeTableGeometry(wrap, st, order, seats);
   runTableAnims(st, order, centers);
+}
+function clampSeatsAboveRail(wrap, seats){
+  if(!wrap||!seats) return;
+  var limit=wrap.clientHeight-18, i, el, r, dy;
+  var wr=wrap.getBoundingClientRect();
+  for(i=0;i<seats.length;i++){
+    el=seats[i];
+    var plate=el.querySelector('.plate');
+    r=(plate||el).getBoundingClientRect();
+    var tag=el.querySelector('.tag');
+    var bottom=r.bottom;
+    if(tag && tag.getBoundingClientRect().height>0) bottom=Math.max(bottom, tag.getBoundingClientRect().bottom);
+    dy=bottom-(wr.top+limit);
+    if(dy>0) el.style.top=((parseFloat(el.style.top)||0)-dy)+'px';
+  }
+}
+function clearBoardOffPlates(wrap){
+  var board=$('board');
+  if(!board||!wrap) return;
+  var guard=0, hit, br, plates, i, pr, bw;
+  while(guard++<12){
+    br=board.getBoundingClientRect();
+    hit=false;
+    plates=wrap.querySelectorAll('.seat .plate');
+    for(i=0;i<plates.length;i++){
+      pr=plates[i].getBoundingClientRect();
+      if(br.left<pr.right+2 && pr.left<br.right+2 && br.top<pr.bottom+2 && pr.top<br.bottom+2){ hit=true; break; }
+    }
+    if(!hit) return;
+    bw=parseFloat(getComputedStyle(wrap).getPropertyValue('--bw'))||34;
+    if(bw<=boardFloor()) return;
+    wrap.style.setProperty('--bw', (bw-1)+'px');
+  }
 }
 function separateChipsFromTable(wrap, centers, felt){
   felt=feltEllipse(wrap);
@@ -1998,6 +1923,7 @@ function sizeBoardCards(wrap){
   var bw=Math.max(floor, Math.min(48, byW, Math.max(byH, floor), fitW));
   if(felt.height<130 || window.innerHeight<700) bw=floor;
   wrap.style.setProperty('--bw', bw+'px');
+  wrap.style.setProperty('--hw', Math.max(bw, floor)+'px');
   wrap.dataset.boardFloor=String(floor);
 }
 function repairBetSpots(wrap){
@@ -2121,10 +2047,10 @@ function liftBoardOffHero(wrap){
   var bh=board.offsetHeight||36, ph=Math.max(18, pot.offsetHeight||22);
   var boardCy=parseFloat(board.style.top)||0;
   var potCy=parseFloat(pot.style.top)||0;
-  if(potCy+ph/2>heroTop-16) potCy=heroTop-16-ph/2;
+  if(potCy+ph/2>heroTop-28) potCy=heroTop-28-ph/2;
   if(boardCy+bh/2>potCy-ph/2-3) boardCy=potCy-ph/2-3-bh/2;
   if(boardCy-bh/2<feltTop) boardCy=feltTop+bh/2;
-  if(potCy-ph/2<boardCy+bh/2+3) potCy=Math.min(heroTop-16-ph/2, boardCy+bh/2+3+ph/2);
+  if(potCy-ph/2<boardCy+bh/2+3) potCy=Math.min(heroTop-28-ph/2, boardCy+bh/2+3+ph/2);
   board.style.top=Math.round(boardCy)+'px';
   pot.style.top=Math.round(potCy)+'px';
   if(window.innerHeight<700){
@@ -2135,7 +2061,7 @@ function liftBoardOffHero(wrap){
       boardCy=laneTop+bh/2;
       board.style.top=Math.round(boardCy)+'px';
       potCy=boardCy+bh/2+3+ph/2;
-      if(potCy+ph/2>heroTop-16) potCy=heroTop-16-ph/2;
+      if(potCy+ph/2>heroTop-28) potCy=heroTop-28-ph/2;
       if(potCy-ph/2<boardCy+bh/2+2) boardCy=potCy-ph/2-2-bh/2;
       board.style.top=Math.round(boardCy)+'px';
       pot.style.top=Math.round(potCy)+'px';
@@ -2208,6 +2134,180 @@ function placeChipsOnSeatLines(wrap){
     hard.push(rectOf(best.x, best.y, w, h));
   });
 }
+function tableGeomKey(wrap, seats){
+  var felt=$('felt');
+  var board=$('board'), pot=$('potBox');
+  return [window.innerWidth, window.innerHeight, wrap.clientWidth, wrap.clientHeight, seats.length, felt?felt.dataset.key:'', board?Math.round(board.offsetWidth):0, pot&&pot.classList.contains('result')?1:0].join(':');
+}
+function exclusionZones(wrap){
+  var wrapBox=wrap.getBoundingClientRect();
+  var zones=[];
+  function add(el, pad){
+    if(!el) return;
+    var r=el.getBoundingClientRect();
+    if(r.width<1 || r.height<1) return;
+    zones.push({l:r.left-wrapBox.left-pad, t:r.top-wrapBox.top-pad, r:r.right-wrapBox.left+pad, b:r.bottom-wrapBox.top+pad});
+  }
+  add($('board'), 3);
+  add($('potBox'), 3);
+  Array.prototype.forEach.call(wrap.querySelectorAll('.seat:not(.hero) .plate, .seat:not(.hero) .tag'), function(el){
+    if(el.classList.contains('tag') && !el.textContent.trim()) return;
+    add(el, 2);
+  });
+  var hero=wrap.querySelector('.seat.hero');
+  if(hero){
+    add(hero.querySelector('.plate'), 3);
+    Array.prototype.forEach.call(hero.querySelectorAll('.hole .card'), function(card){ add(card, 3); });
+  }
+  return zones;
+}
+function chipHitsZones(box, zones){
+  var i;
+  for(i=0;i<zones.length;i++) if(hits(box, zones[i], 0)) return true;
+  return false;
+}
+function chipInsideFeltBox(x, y, w, h, felt){
+  var pts=[[x-w/2,y-h/2],[x+w/2,y-h/2],[x-w/2,y+h/2],[x+w/2,y+h/2],[x,y]], i, nx, ny;
+  for(i=0;i<pts.length;i++){
+    nx=(pts[i][0]-felt.cx)/Math.max(1, felt.rx-2);
+    ny=(pts[i][1]-felt.cy)/Math.max(1, felt.ry-2);
+    if(nx*nx+ny*ny>0.98) return false;
+  }
+  return true;
+}
+function spotOnInner(felt, ang, k){
+  return {x:felt.cx+Math.cos(ang)*felt.rx*k, y:felt.cy+Math.sin(ang)*felt.ry*k};
+}
+function resolveSpot(felt, ang, w, h, zones, startK){
+  var k, spot, box, tang, side, tx, ty, trial;
+  tx=-Math.sin(ang); ty=Math.cos(ang);
+  for(k=startK; k<=0.901; k+=0.03){
+    spot=spotOnInner(felt, ang, k);
+    box=rectOf(spot.x, spot.y, w, h);
+    if(chipInsideFeltBox(spot.x, spot.y, w, h, felt) && !chipHitsZones(box, zones)) return {x:spot.x, y:spot.y, k:k};
+    for(tang=4; tang<=22; tang+=2){
+      for(side=-1; side<=1; side+=2){
+        trial={x:spot.x+tx*tang*side, y:spot.y+ty*tang*side};
+        box=rectOf(trial.x, trial.y, w, h);
+        if(chipInsideFeltBox(trial.x, trial.y, w, h, felt) && !chipHitsZones(box, zones)) return {x:trial.x, y:trial.y, k:k};
+      }
+    }
+  }
+  spot=spotOnInner(felt, ang, Math.min(0.9, Math.max(startK, 0.72)));
+  return {x:spot.x, y:spot.y, k:0.9};
+}
+function computeTableGeometry(wrap, seats){
+  var felt=feltEllipse(wrap);
+  var wrapBox=wrap.getBoundingClientRect();
+  var zones=exclusionZones(wrap);
+  var chipW=window.innerHeight<700?42:58, chipH=window.innerHeight<700?14:20;
+  var bets=[], angs=[], k=0, seat, plate, pr, sx, sy, ang, spot, heroCards, heroTop, hx;
+  for(k=0;k<seats.length;k++){
+    seat=seats[k];
+    plate=seat.querySelector('.plate');
+    pr=plate.getBoundingClientRect();
+    sx=pr.left-wrapBox.left+pr.width/2;
+    sy=pr.top-wrapBox.top+pr.height/2;
+    ang=Math.atan2(sy-felt.cy, sx-felt.cx);
+    angs[k]=ang;
+    if(k===0){
+      heroCards=seat.querySelectorAll('.hole .card');
+      heroTop=sy;
+      hx=felt.cx;
+      if(heroCards.length){
+        var hr=heroCards[0].getBoundingClientRect(), hi, cr;
+        heroTop=hr.top;
+        for(hi=1;hi<heroCards.length;hi++){
+          cr=heroCards[hi].getBoundingClientRect();
+          if(cr.top<hr.top) heroTop=cr.top;
+        }
+        heroTop=heroTop-wrapBox.top;
+        hx=sx;
+      }
+      spot={x:hx, y:heroTop-chipH/2-4, k:0.72};
+      if(!chipInsideFeltBox(spot.x, spot.y, chipW, chipH, felt) || chipHitsZones(rectOf(spot.x, spot.y, chipW, chipH), zones)){
+        spot=resolveSpot(felt, ang, chipW, chipH, zones, 0.55);
+      }
+    } else {
+      var plateBox={l:pr.left-wrapBox.left-2, t:pr.top-wrapBox.top-2, r:pr.right-wrapBox.left+2, b:pr.bottom-wrapBox.top+2};
+      var startK=0.72, probe;
+      for(probe=0.5; probe<=0.9; probe+=0.02){
+        var trial=spotOnInner(felt, ang, probe);
+        if(chipInsideFeltBox(trial.x, trial.y, chipW, chipH, felt) && !chipHitsZones(rectOf(trial.x, trial.y, chipW, chipH), [plateBox])){ startK=Math.max(0.62, probe); break; }
+      }
+      spot=resolveSpot(felt, ang, chipW, chipH, zones, startK);
+    }
+    bets[k]=spot;
+    zones.push(rectOf(spot.x, spot.y, chipW, chipH));
+  }
+  return {key:tableGeomKey(wrap, seats), felt:felt, angs:angs, bets:bets, chipW:chipW, chipH:chipH};
+}
+function forceClearChip(chipEl, geom, idx, zones, wrap){
+  var w=chipEl.offsetWidth||geom.chipW, h=chipEl.offsetHeight||geom.chipH;
+  var x=parseFloat(chipEl.style.left)||0, y=parseFloat(chipEl.style.top)||0;
+  if(chipInsideFeltBox(x, y, w, h, geom.felt) && !chipHitsZones(rectOf(x, y, w, h), zones)) return;
+  var ang=geom.angs[idx]||Math.PI/2;
+  var spot=resolveSpot(geom.felt, ang, w, h, zones, 0.55);
+  chipEl.style.left=Math.round(spot.x)+'px';
+  chipEl.style.top=Math.round(spot.y)+'px';
+}
+function placeTableGeometry(wrap, st, order, seats){
+  var key=tableGeomKey(wrap, seats);
+  if(!placeTableGeometry.cache || placeTableGeometry.cache.key!==key) placeTableGeometry.cache=computeTableGeometry(wrap, seats);
+  var geom=placeTableGeometry.cache;
+  var zones=exclusionZones(wrap);
+  var placed=[], k, p, chipEl, spot, d, buttonK=-1, puck, tang, side, ang, tx, ty, box, trySpot, step;
+  order.forEach(function(player, idx){
+    if(player.i===st.button) buttonK=idx;
+    if(!(player.bet>0) || st.phase==='done') return;
+    chipEl=document.createElement('div');
+    chipEl.className='chip'+(st.streetAggressor===player.i && st.phase==='betting'?' agg':'');
+    chipEl.innerHTML='<span class="caschip '+chipClass(player.bet)+'"></span><span class="betamt">'+money(player.bet)+'</span>';
+    wrap.appendChild(chipEl);
+    spot=resolveSpot(geom.felt, geom.angs[idx]||Math.PI/2, chipEl.offsetWidth||geom.chipW, chipEl.offsetHeight||geom.chipH, zones.concat(placed), idx===0?0.5:0.62);
+    if(idx===0 && geom.bets[0]) spot=geom.bets[0];
+    chipEl.style.left=Math.round(spot.x)+'px';
+    chipEl.style.top=Math.round(spot.y)+'px';
+    chipEl.setAttribute('data-seat', String(idx));
+    geom.bets[idx]=spot;
+    forceClearChip(chipEl, geom, idx, zones.concat(placed), wrap);
+    placed.push(rectOf(parseFloat(chipEl.style.left), parseFloat(chipEl.style.top), chipEl.offsetWidth||geom.chipW, chipEl.offsetHeight||geom.chipH));
+  });
+  if(buttonK<0 || st.phase==='done') return;
+  d=document.createElement('div');
+  d.className='dbtn'; d.title='Dealer button'; d.textContent='D';
+  wrap.appendChild(d);
+  spot=geom.bets[buttonK]||spotOnInner(geom.felt, geom.angs[buttonK]||Math.PI/2, 0.72);
+  ang=geom.angs[buttonK]||Math.PI/2;
+  tx=-Math.sin(ang); ty=Math.cos(ang);
+  var chipW=geom.chipW;
+  var leftN=geom.angs[(buttonK+seats.length-1)%seats.length];
+  var rightN=geom.angs[(buttonK+1)%seats.length];
+  side=Math.abs(ang-leftN)<Math.abs(ang-rightN)?1:-1;
+  puck={x:spot.x+tx*chipW*side, y:spot.y+ty*chipW*side};
+  box=rectOf(puck.x, puck.y, d.offsetWidth||22, d.offsetHeight||22);
+  var puckZones=zones.concat(placed);
+  Array.prototype.forEach.call(wrap.querySelectorAll('.seat .plate'), function(plate){
+    var r=plate.getBoundingClientRect(), wr=wrap.getBoundingClientRect();
+    puckZones.push({l:r.left-wr.left-2, t:r.top-wr.top-2, r:r.right-wr.left+2, b:r.bottom-wr.top+2});
+  });
+  if(!chipInsideFeltBox(puck.x, puck.y, d.offsetWidth||22, d.offsetHeight||22, geom.felt) || chipHitsZones(box, puckZones)){
+    var found=false;
+    for(step=0.72; step<=0.901 && !found; step+=0.03){
+      trySpot=spotOnInner(geom.felt, ang, step);
+      for(tang=chipW; tang<=chipW+16 && !found; tang+=4){
+        for(side=-1; side<=1 && !found; side+=2){
+          puck={x:trySpot.x+tx*tang*side, y:trySpot.y+ty*tang*side};
+          box=rectOf(puck.x, puck.y, d.offsetWidth||22, d.offsetHeight||22);
+          if(chipInsideFeltBox(puck.x, puck.y, d.offsetWidth||22, d.offsetHeight||22, geom.felt) && !chipHitsZones(box, puckZones)) found=true;
+        }
+      }
+    }
+  }
+  d.style.left=Math.round(puck.x)+'px';
+  d.style.top=Math.round(puck.y)+'px';
+  d.setAttribute('data-seat', String(buttonK));
+}
 function lockPlayFrame(force){
   var play=$('play');
   if(!play||play.classList.contains('hidden')) return;
@@ -2250,10 +2350,13 @@ function lockPlayFrame(force){
   } else {
     tableH=Math.max(160, play.clientHeight-header.offsetHeight-ticker.offsetHeight-prompt.offsetHeight-panelH);
   }
-  lockPlayFrame.cache={key:key, tableH:tableH, panelH:panelH};
   play.classList.add('framed');
   play.style.setProperty('--table-h', tableH+'px');
   play.style.setProperty('--panel-h', panelH+'px');
+  var overflow=Math.ceil(controls.getBoundingClientRect().bottom-window.innerHeight);
+  if(overflow>0) tableH=Math.max(160, tableH-overflow);
+  lockPlayFrame.cache={key:key, tableH:tableH, panelH:panelH};
+  play.style.setProperty('--table-h', tableH+'px');
   var felt=$('felt');
   if(felt) felt.dataset.key='';
 }
@@ -2773,21 +2876,20 @@ function renderControls(){
       return slotBtn(label, c, act, true);
     }
     var iso=findQuick('iso'), squeeze=findQuick('squeeze'), openQ=findQuick('open');
-    var html='<div class="quick">';
-    if(iso && iso.enabled) html+=slotBtn(iso.label, 'abtn bet', iso.action==='allin'?'allin':'raise '+(iso.to||0), true);
-    else if(openQ && openQ.enabled) html+=slotBtn(openQ.label, 'abtn bet', openQ.action==='allin'?'allin':'raise '+(openQ.to||0), true);
-    else html+=slotBtn('Raise over limpers', 'abtn', '', false);
-    if(squeeze && squeeze.enabled) html+=slotBtn(squeeze.label, 'abtn bet'+(squeeze.allin?' danger':''), squeeze.action==='allin'?'allin':'raise '+(squeeze.to||0), true);
-    else html+=slotBtn('3-bet', 'abtn', '', false);
-    html+='</div>';
+    var html='';
+    var quick=[];
+    if(iso && iso.enabled) quick.push(slotBtn(iso.label, 'abtn bet', iso.action==='allin'?'allin':'raise '+(iso.to||0), true));
+    else if(openQ && openQ.enabled) quick.push(slotBtn(openQ.label, 'abtn bet', openQ.action==='allin'?'allin':'raise '+(openQ.to||0), true));
+    if(squeeze && squeeze.enabled) quick.push(slotBtn(squeeze.label, 'abtn bet'+(squeeze.allin?' danger':''), squeeze.action==='allin'?'allin':'raise '+(squeeze.to||0), true));
+    if(quick.length) html+='<div class="quick'+(quick.length===1?' one':'')+'">'+quick.join('')+'</div>';
     var fold=findOpt('fold'), call=findOpt('call'), check=findOpt('check');
     html+='<div class="acts">'+optBtn(fold, 'Fold')+optBtn(call||check, 'Call')+'</div>';
-    html+='<div class="acts three">'+optBtn(findOpt('third'), '1/3')+optBtn(findOpt('half'), '1/2')+optBtn(findOpt('threeq'), '3/4')+'</div>';
-    html+='<div class="acts">'+optBtn(findOpt('pot')||findOpt('open'), 'Pot')+optBtn(findOpt('allin'), 'All-in')+'</div>';
+    var sizes=[findOpt('third'), findOpt('half'), findOpt('threeq')].filter(Boolean);
+    if(sizes.length) html+='<div class="acts'+(sizes.length===3?' three':sizes.length===1?' one':'')+'">'+sizes.map(function(o){ return optBtn(o, ''); }).join('')+'</div>';
+    var main=[findOpt('pot')||findOpt('open'), findOpt('allin')].filter(Boolean);
+    if(main.length) html+='<div class="acts'+(main.length===1?' one':'')+'">'+main.map(function(o){ return optBtn(o, ''); }).join('')+'</div>';
     if(w.allowCustom){
       html+='<div class="custom"><input id="customAmt" type="text" inputmode="numeric" placeholder="Raise to, whole dollars" aria-label="Raise to, whole dollars" autocomplete="off"><button type="button" id="customGo">Go</button></div>';
-    } else {
-      html+='<div class="custom"><input type="text" disabled tabindex="-1" aria-hidden="true" placeholder="Raise to, whole dollars"><button type="button" disabled tabindex="-1" aria-hidden="true">Go</button></div>';
     }
     box.innerHTML=html;
     Array.prototype.forEach.call(box.querySelectorAll('[data-act]'), function(btn){

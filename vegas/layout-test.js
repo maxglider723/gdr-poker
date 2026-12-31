@@ -109,9 +109,10 @@ function panelScript(){
       if(r.h<44) return 'tap target '+Math.round(r.h)+' '+((nodes[i].textContent||nodes[i].placeholder||'').trim());
       if(r.b>last) last=r.b;
     }
-    var gap=window.innerHeight-last;
+    var gap=window.innerHeight-cr.b;
     if(gap>24) return 'bottom gap '+Math.round(gap);
     if(gap<0) return 'bottom gap '+Math.round(gap);
+    if(window.innerHeight-last>cr.h) return 'action buttons not packed from the top';
     var rows=controls.querySelectorAll('.quick, .acts, .custom').length;
     if(rows<1) return 'action panel has no rows';
     return '';
@@ -325,9 +326,10 @@ async function checkPanelRows(browser, base, width, height){
   for(var i=0;i<counts.length;i++){
     await page.evaluate(function(rows){
       var box=document.getElementById('controls');
-      var html='<div class="quick"><button type="button" class="abtn bet'+(rows>=5?'':' slot')+'"'+(rows>=5?'':' disabled')+'>Raise over limpers</button><button type="button" class="abtn bet'+(rows>=5?'':' slot')+'"'+(rows>=5?'':' disabled')+'>3-bet $51</button></div>';
+      var html='';
+      if(rows>=5) html+='<div class="quick"><button type="button" class="abtn bet">Raise over limpers</button><button type="button" class="abtn bet">3-bet $51</button></div>';
       html+='<div class="acts"><button type="button" class="abtn fold">Fold</button><button type="button" class="abtn call">Call $17</button></div>';
-      html+='<div class="acts three"><button type="button" class="abtn bet">1/3 $32</button><button type="button" class="abtn bet">1/2 $48</button><button type="button" class="abtn bet">3/4 $64</button></div>';
+      if(rows>=4) html+='<div class="acts three"><button type="button" class="abtn bet">1/3 $32</button><button type="button" class="abtn bet">1/2 $48</button><button type="button" class="abtn bet">3/4 $64</button></div>';
       html+='<div class="acts"><button type="button" class="abtn bet">Pot $96</button><button type="button" class="abtn danger">All-in $299</button></div>';
       html+='<div class="custom"><input id="customAmt" type="text" placeholder="Raise to, whole dollars"><button type="button">Go</button></div>';
       box.classList.remove('idle');
