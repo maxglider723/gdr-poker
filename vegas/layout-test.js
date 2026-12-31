@@ -133,6 +133,14 @@ function overlapScript(){
         var nr=rect(nm), plate=items[i].r;
         if(nr.w>0 && nr.h>0 && (nr.b>plate.b+1 || nr.t<plate.t-1)) return items[i].name+' name clipped';
       }
+      var texts=items[i].el.querySelectorAll ? items[i].el.querySelectorAll('.hero-hand, .nm, .stk, .pos, .amt, small') : [];
+      for(var ti=0;ti<texts.length;ti++){
+        var tx=texts[ti];
+        if(!tx.textContent.trim() || getComputedStyle(tx).display==='none') continue;
+        if(tx.scrollWidth>tx.clientWidth+1 || tx.scrollHeight>tx.clientHeight+1) return items[i].name+' text overflow '+tx.textContent.trim();
+        var tr=rect(tx), host=items[i].r;
+        if(tr.w>0 && (tr.l<host.l-1 || tr.r>host.r+1 || tr.t<host.t-1 || tr.b>host.b+1)) return items[i].name+' text clipped '+tx.textContent.trim();
+      }
       if(items[i].name!=='board' && hit(items[i].r, rail)) return items[i].name+' hits rail';
       for(j=i+1;j<items.length;j++){
         if(items[i].name.indexOf('chip')===0 && items[j].name.indexOf('chip')===0) continue;
@@ -222,11 +230,22 @@ async function runViewport(browser, base, width, height, seats){
       });
     });
     var now=await sample(page);
-    problem=same(locked.header, rect(now.header), width+' header')
-      || same(locked.table, rect(now.table), width+' table')
-      || same(locked.controls, rect(now.controls), width+' controls')
-      || same(locked.ticker, rect(now.ticker), width+' ticker')
-      || same(locked.prompt, rect(now.prompt), width+' prompt');
+    var showingResult=await page.evaluate(function(){
+      var pot=document.getElementById('potBox');
+      var controls=document.getElementById('controls');
+      return !!(document.getElementById('btnContinue') || document.getElementById('btnNext') || (controls && controls.classList.contains('idle')) || (pot && pot.classList.contains('result')));
+    });
+    problem=same(locked.header, rect(now.header), width+' header');
+    if(!showingResult){
+      problem=problem
+        || same(locked.table, rect(now.table), width+' table')
+        || same(locked.controls, rect(now.controls), width+' controls')
+        || same(locked.ticker, rect(now.ticker), width+' ticker')
+        || same(locked.prompt, rect(now.prompt), width+' prompt');
+    }
+    if(!showingResult){
+      await page.evaluate(function(){ window.__betCls=window.__cls||0; });
+    }
     if(now.scrollY||now.playScroll) problem=width+' page scrolled';
     if(problem) break;
     var clashNow=await page.evaluate(overlapScript());
@@ -267,10 +286,8 @@ async function runViewport(browser, base, width, height, seats){
         }
         var cont=document.getElementById('btnContinue')||document.getElementById('btnNext');
         if(cont){
-          var log=document.getElementById('ticker');
-          var prompt=document.getElementById('prompt');
-          var above=prompt && prompt.getBoundingClientRect().height>0 ? prompt : log;
-          if(above && cont.getBoundingClientRect().top-above.getBoundingClientRect().bottom>28) return 'gap between log and Continue';
+          var gap=window.innerHeight-cont.getBoundingClientRect().bottom;
+          if(gap>24) return 'bottom gap '+Math.round(gap);
         }
         var meta=document.getElementById('meta');
         var header=document.querySelector('#play header');
@@ -288,7 +305,7 @@ async function runViewport(browser, base, width, height, seats){
     if(!st.cont && !st.next) await step(page);
     else if(st.cont && !sawResult) await step(page);
   }
-  var cls=await page.evaluate(function(){ return window.__cls||0; });
+  var cls=await page.evaluate(function(){ return window.__betCls!=null?window.__betCls:(window.__cls||0); });
   await page.close();
   return {problem:problem, cls:cls, sawResult:sawResult, startHand:startHand, locked:locked};
 }

@@ -89,8 +89,7 @@ function actionVerb(last){
 function heroLabel(hole, board){
   if(!hole||hole.length<2) return '';
   if(board&&board.length>=3){
-    var s=E.spokenHand(E.evalHand(hole.concat(board)), []);
-    return s.charAt(0).toUpperCase()+s.slice(1);
+    return compactHand(E.evalHand(hole.concat(board))).replace(/ and /g, ' & ').replace(/\b10s\b/g, 'Ts').replace(/\b10\b/g, 'T');
   }
   if((hole[0]>>2)===(hole[1]>>2)) return 'Pocket '+E.RNP[hole[0]>>2];
   return '';
@@ -108,7 +107,7 @@ function seatSize(el){
   return {w:Math.ceil(w), h:Math.ceil(h)};
 }
 function seatCenters(n, W, H, sizes){
-  var pad=3, rail=20, i, out=[], sw=0, sh=0, topH=0;
+  var pad=8, rail=20, i, out=[], sw=0, sh=0, topH=0;
   for(i=1;i<n;i++){ sw=Math.max(sw, sizes[i].w); sh=Math.max(sh, sizes[i].h); }
   if(!sw) sw=64; if(!sh) sh=58;
   var hh=sizes[0]?sizes[0].h:sh;
