@@ -600,11 +600,15 @@ function layoutSeats(st, order){
   var channel=Math.max(80, feltNow.rx*1.15);
   pot.style.maxWidth=Math.round(channel)+'px';
   pot.style.width=pot.classList.contains('result')?Math.round(Math.min(channel, feltNow.rx*1.2))+'px':'';
+  wrap.style.removeProperty('--bw');
+  var sample=board.querySelector('.card, .slot');
+  var wantBw=sample?sample.getBoundingClientRect().width:20;
   var bh=board.offsetHeight||36, ph=Math.max(28, pot.offsetHeight||28);
+  var fit=Math.max(channel-4, feltNow.rx*2-28);
   var bw=board.offsetWidth||120;
-  if(bw>channel-4){
-    var scale=(channel-4)/bw;
-    wrap.style.setProperty('--bw', Math.max(14, Math.floor((parseFloat(getComputedStyle(wrap).getPropertyValue('--bw'))||20)*scale))+'px');
+  if(bw>fit){
+    var scale=fit/bw;
+    wrap.style.setProperty('--bw', Math.max(14, Math.floor(wantBw*scale))+'px');
     bh=board.offsetHeight||bh;
     feltNow=feltEllipse(wrap);
   }

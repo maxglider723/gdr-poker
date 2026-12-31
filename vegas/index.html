@@ -162,7 +162,7 @@ header .hbtn{padding:0 10px;white-space:nowrap;flex:0 0 auto;height:40px;min-hei
 #tableWrap.tight .seat .hole.shown,#tableWrap.showdown .seat .hole.shown{height:36px;flex-basis:36px;margin:0 0 3px;overflow:visible}
 #tableWrap.tight .seat .hole.shown .card,#tableWrap.showdown .seat .hole.shown .card{--cw:18px}
   #tableWrap.tight .seat .tag{height:16px;line-height:14px;font-size:11px;margin-top:0;flex-basis:16px}
-#tableWrap.tight .seat.hero .hole .card{--cw:calc(var(--hw) - 6px)}
+#tableWrap.tight .seat.hero .hole .card{--cw:var(--hw)}
 #tableWrap.tight .seat .plate{height:52px}
 .chip{position:absolute;transform:translate(-50%,-50%);z-index:4;display:flex;align-items:center;gap:3px;height:18px;font-size:11px;font-weight:800;color:#fff;background:#100c12;padding:0 6px 0 2px;border-radius:12px;white-space:nowrap;border:1px solid rgba(255,255,255,.16);pointer-events:none}
 .chip .betamt{color:#fff;font-weight:800;flex:0 0 auto}
@@ -205,7 +205,7 @@ textarea.export{width:100%;flex:1;min-height:140px;border-radius:10px;border:1px
   .sign{padding:2px 5px;font-size:12px}
   #meta{font-size:10px}
   #meta .sub{font-size:10px}
-  #tableWrap{--bw:clamp(22px,6.4vw,32px);--hw:clamp(28px,7.6vw,36px);--sw:clamp(62px,16.6vw,76px);--seat-h:112px;--hero-h:146px;margin:0 2px}
+  #tableWrap{--bw:clamp(22px,6.2vw,28px);--hw:clamp(28px,7.4vw,34px);--sw:clamp(62px,16.6vw,76px);--seat-h:112px;--hero-h:146px;margin:0 2px}
   .seat.hero,.seat.hero .plate{width:136px;min-width:136px;max-width:136px}
   .seat.hero .stk{font-size:12px}
   #felt{left:24%;right:24%;top:30%;bottom:32%;border-width:6px}
@@ -262,21 +262,21 @@ textarea.export{width:100%;flex:1;min-height:140px;border-radius:10px;border:1px
   .seat .hole.shown{height:24px;flex-basis:24px;margin:0 0 1px;overflow:visible}
   .seat .hole.mini .card{display:none}
   .seat .hole.shown .card{--cw:16px}
-  .seat.hero .hole .card{--cw:26px}
+  .seat.hero .hole .card{--cw:var(--hw)}
   .chip{height:14px;font-size:9px;padding:0 3px 0 1px;gap:2px}
   .chip .caschip{width:10px;height:10px}
   .dbtn{width:22px;height:22px;font-size:8px}
   #potBox.result{max-width:56%;width:56%;font-size:11px;padding:4px 6px}
-  #tableWrap{--bw:18px}
+  #tableWrap{--bw:22px;--hw:22px}
   #tableWrap.tight .seat{--seat-h:52px}
   #tableWrap.tight .seat .plate{height:40px}
   #tableWrap.ten{--sw:58px}
 #tableWrap.ten .seat:not(.hero){width:58px}
   #tableWrap.tight .seat .hole.shown,#tableWrap.showdown .seat .hole.shown{height:20px;flex-basis:20px;margin:0 0 1px}
-  .seat.hero .hole.hero-cards{min-height:30px;height:30px}
-  .seat.hero .hole .card{--cw:24px;display:flex}
+  .seat.hero .hole,.seat.hero .hole.hero-cards{min-height:calc(var(--hw)*1.4);height:calc(var(--hw)*1.4);flex-basis:calc(var(--hw)*1.4)}
+  .seat.hero .hole .card{--cw:var(--hw);display:flex}
   #board{gap:2px}
-  #tableWrap{--bw:20px}
+  #tableWrap{--bw:22px;--hw:22px}
 }
 @keyframes dealIn{from{transform:translate(calc(-50% + var(--dx)),calc(-50% + var(--dy))) scale(.72);opacity:0}to{transform:translate(-50%,-50%);opacity:1}}
 @keyframes flipIn{from{transform:translate(-50%,-50%) rotateY(80deg);opacity:.15}to{transform:translate(-50%,-50%);opacity:1}}
