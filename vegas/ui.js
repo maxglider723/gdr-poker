@@ -7,6 +7,7 @@ var KEY='gdrVegas.v1';
 var NEXT_KEY='gdrVegasNext';
 var S=null, rng=null;
 var holdView=null, holdTimer=null, holdTick=null;
+var animPrev=null, animTimers=[], skipAnims=false, animGhosts=[], animDealerFrom=null;
 
 function $(id){ return document.getElementById(id); }
 function esc(s){
@@ -46,7 +47,28 @@ function seatInfo(name){
   return null;
 }
 function stackHTML(cents, bb){
-  return '<span class="caschip '+chipClass(cents)+'" aria-hidden="true"></span>'+money(cents)+(bb!=null?' <small>'+esc(bb)+'</small>':'');
+  return '<span class="caschip '+chipClass(cents)+'" aria-hidden="true"></span><span class="amt" data-cents="'+Math.round(cents)+'">'+money(cents)+'</span>'+(bb!=null?' <small>'+esc(bb)+'</small>':'');
+}
+function motionOff(){
+  return window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
+function clearAnims(){
+  animTimers.forEach(function(id){ clearTimeout(id); });
+  animTimers=[];
+}
+function finishAnims(){
+  skipAnims=true;
+  clearAnims();
+  var wrap=$('tableWrap');
+  if(!wrap) return;
+  Array.prototype.forEach.call(wrap.querySelectorAll('.anim-deal,.anim-flip,.anim-bet,.anim-sweep,.anim-fold,.anim-pop,.anim-award,.anim-move'), function(el){
+    el.classList.remove('anim-deal','anim-flip','anim-bet','anim-sweep','anim-fold','anim-pop','anim-award','anim-move');
+    if(el.classList.contains('chip')||el.classList.contains('dbtn')||el.id==='potBox') el.style.transform='';
+  });
+  Array.prototype.forEach.call(wrap.querySelectorAll('.amt'), function(el){
+    if(el.getAttribute('data-cents')!=null) el.textContent=money(Number(el.getAttribute('data-cents')));
+  });
+  Array.prototype.forEach.call(wrap.querySelectorAll('.chip.anim-sweep'), function(el){ el.remove(); });
 }
 function actionVerb(last){
   if(!last) return '';
@@ -273,6 +295,11 @@ function renderTable(){
     }
     html+='<div class="'+cls+'" data-i="'+p.i+'">'+inner+'</div>';
   });
+  var oldDealer=wrap.querySelector('.dbtn');
+  animGhosts=Array.prototype.map.call(wrap.querySelectorAll('.chip'), function(chip){
+    return {left:chip.style.left, top:chip.style.top, html:chip.innerHTML, cls:chip.className};
+  });
+  animDealerFrom=oldDealer?{left:oldDealer.style.left, top:oldDealer.style.top}:null;
   Array.prototype.forEach.call(wrap.querySelectorAll('.seat,.chip,.dbtn'), function(el){ el.remove(); });
   wrap.insertAdjacentHTML('beforeend', html);
   Array.prototype.forEach.call(wrap.querySelectorAll('[data-legend]'), function(btn){
@@ -404,6 +431,11 @@ function layoutSeats(st, order){
   seats.forEach(function(el, k){
     placed.push(rectOf(centers[k].x, centers[k].y, sizes[k].w, sizes[k].h));
   });
+  var wrapBox=wrap.getBoundingClientRect();
+  Array.prototype.forEach.call(wrap.querySelectorAll('#board .card, .seat .hole .card'), function(card){
+    var cr=card.getBoundingClientRect();
+    placed.push({l:cr.left-wrapBox.left-3, t:cr.top-wrapBox.top-3, r:cr.right-wrapBox.left+3, b:cr.bottom-wrapBox.top+3});
+  });
   function clearSpot(x, y, w, h, from){
     var tries=[[x,y]], k, ang, rad, i, hit, r;
     for(k=1;k<=14;k++){
@@ -474,14 +506,165 @@ function layoutSeats(st, order){
         for(si=0;si<seats.length;si++){
           if(hits(chipRect, rectOf(centers[si].x, centers[si].y, sizes[si].w, sizes[si].h), 2)) seatHit=true;
         }
-        if(!seatHit && !hits(chipRect, boardR, 2) && !hits(chipRect, potR, 2)) break;
+        var cardHit=false, ci, cards=wrap.querySelectorAll('#board .card, .seat .hole .card');
+        for(ci=0;ci<cards.length;ci++){
+          var cr=cards[ci].getBoundingClientRect();
+          if(hits(chipRect, {l:cr.left-wrapBox.left, t:cr.top-wrapBox.top, r:cr.right-wrapBox.left, b:cr.bottom-wrapBox.top}, 3)) cardHit=true;
+        }
+        if(!seatHit && !cardHit && !hits(chipRect, boardR, 2) && !hits(chipRect, potR, 2)) break;
         cs.x+=(felt.cx-cs.x)*0.18;
         cs.y+=(felt.cy-cs.y)*0.18;
         chipRect=rectOf(cs.x, cs.y, cw, ch);
       }
       chipEl.style.left=cs.x+'px'; chipEl.style.top=cs.y+'px';
+      chipEl.setAttribute('data-seat', String(k));
+      var clear=0;
+      while(clear++<12 && chipHitsCard(chipEl, wrap)){
+        cs.x+=(felt.cx-cs.x)*0.22;
+        cs.y+=(felt.cy-cs.y)*0.22;
+        chipEl.style.left=cs.x+'px'; chipEl.style.top=cs.y+'px';
+      }
     }
   });
+  Array.prototype.forEach.call(wrap.querySelectorAll('.dbtn'), function(btn){
+    var guard=0;
+    while(guard++<12 && chipHitsCard(btn, wrap)){
+      var x=parseFloat(btn.style.left)||0, y=parseFloat(btn.style.top)||0;
+      btn.style.left=(x+(felt.cx-x)*0.22)+'px';
+      btn.style.top=(y+(felt.cy-y)*0.22)+'px';
+    }
+  });
+  runTableAnims(st, order, centers);
+}
+function chipHitsCard(el, wrap){
+  var a=el.getBoundingClientRect();
+  var cards=wrap.querySelectorAll('#board .card, .seat .hole .card');
+  for(var i=0;i<cards.length;i++){
+    var b=cards[i].getBoundingClientRect();
+    if(a.left<b.right+2 && b.left<a.right+2 && a.top<b.bottom+2 && b.top<a.bottom+2) return true;
+  }
+  return false;
+}
+function runTableAnims(st, order, centers){
+  var wrap=$('tableWrap');
+  if(!wrap||!S) return;
+  var prev=animPrev;
+  var now={
+    hand:S.history.length+(st.phase==='done'?0:1),
+    phase:st.phase,
+    board:st.board.length,
+    button:st.button,
+    street:st.street,
+    bets:{},
+    stacks:{},
+    folded:{},
+    shown:!!wrap.classList.contains('showdown')
+  };
+  order.forEach(function(p){
+    now.bets[p.i]=p.bet||0;
+    now.stacks[p.i]=p.stack||0;
+    now.folded[p.i]=!!p.folded;
+  });
+  animPrev=now;
+  if(motionOff() || !prev) return;
+  skipAnims=false;
+  var dealer=wrap.querySelector('.dbtn');
+  var dealerBox=dealer?dealer.getBoundingClientRect():wrap.getBoundingClientRect();
+  var wrapBox=wrap.getBoundingClientRect();
+  if(now.hand!==prev.hand){
+    Array.prototype.forEach.call(wrap.querySelectorAll('.seat .hole .card'), function(card, idx){
+      var r=card.getBoundingClientRect();
+      card.style.setProperty('--dx', Math.round(dealerBox.left+dealerBox.width/2-(r.left+r.width/2))+'px');
+      card.style.setProperty('--dy', Math.round(dealerBox.top+dealerBox.height/2-(r.top+r.height/2))+'px');
+      card.classList.add('anim-deal');
+      card.style.animationDelay=(idx*8)+'ms';
+    });
+  } else if(now.board>prev.board){
+    var cards=wrap.querySelectorAll('#board .card');
+    for(var i=prev.board;i<cards.length;i++) cards[i].classList.add('anim-flip');
+  }
+  if(now.shown && !prev.shown){
+    Array.prototype.forEach.call(wrap.querySelectorAll('.hole.shown'), function(hole){ hole.classList.add('anim-flip'); });
+  }
+  order.forEach(function(p, k){
+    if(prev.folded[p.i]===false && now.folded[p.i]){
+      var hole=wrap.querySelector('.seat[data-i="'+p.i+'"] .hole');
+      if(hole) hole.classList.add('anim-fold');
+    }
+    var tag=wrap.querySelector('.seat[data-i="'+p.i+'"] .tag, .seat[data-i="'+p.i+'"] .tbadge');
+    if(tag && p.last) tag.classList.add('anim-pop');
+    var amt=wrap.querySelector('.seat[data-i="'+p.i+'"] .amt');
+    if(amt && prev.stacks[p.i]!=null && prev.stacks[p.i]!==now.stacks[p.i]) countStack(amt, prev.stacks[p.i], now.stacks[p.i]);
+  });
+  Array.prototype.forEach.call(wrap.querySelectorAll('.chip[data-seat]'), function(chip){
+    var k=Number(chip.getAttribute('data-seat'));
+    var seat=centers[k];
+    if(!seat) return;
+    var x=parseFloat(chip.style.left)||0, y=parseFloat(chip.style.top)||0;
+    chip.style.setProperty('--dx', Math.round(seat.x-x)+'px');
+    chip.style.setProperty('--dy', Math.round(seat.y-y)+'px');
+    chip.classList.add('anim-bet');
+  });
+  if(dealer && animDealerFrom && prev.button!==now.button && prev.button!=null){
+    dealer.style.setProperty('--dx', Math.round((parseFloat(animDealerFrom.left)||0)-(parseFloat(dealer.style.left)||0))+'px');
+    dealer.style.setProperty('--dy', Math.round((parseFloat(animDealerFrom.top)||0)-(parseFloat(dealer.style.top)||0))+'px');
+    dealer.classList.add('anim-move');
+  }
+  if(prev.street && now.street!==prev.street && animGhosts.length){
+    var potX=wrap.clientWidth/2, potY=parseFloat(($('potBox')||{}).style.top)||wrap.clientHeight/2;
+    animGhosts.forEach(function(g){
+      var ghost=document.createElement('div');
+      ghost.className='chip anim-sweep';
+      ghost.innerHTML=g.html;
+      ghost.style.left=potX+'px';
+      ghost.style.top=potY+'px';
+      ghost.style.setProperty('--dx', Math.round((parseFloat(g.left)||0)-potX)+'px');
+      ghost.style.setProperty('--dy', Math.round((parseFloat(g.top)||0)-potY)+'px');
+      wrap.appendChild(ghost);
+      animTimers.push(setTimeout(function(){ if(ghost.parentNode) ghost.remove(); }, 280));
+    });
+  }
+  var pot=$('potBox');
+  if(pot && st.phase==='done' && prev.phase!=='done'){
+    pot.classList.add('anim-pop');
+    var winner=st.result&&st.result.winners&&st.result.winners[0];
+    var wi=order.findIndex(function(p){ return p.i===winner; });
+    if(wi>=0 && centers[wi]){
+      var adx=centers[wi].x-(wrapBox.width/2), ady=centers[wi].y-(parseFloat(pot.style.top)||0);
+      var alen=Math.sqrt(adx*adx+ady*ady)||1, amax=28;
+      pot.style.setProperty('--dx', Math.round(adx/alen*Math.min(amax, alen))+'px');
+      pot.style.setProperty('--dy', Math.round(ady/alen*Math.min(amax, alen))+'px');
+      pot.classList.add('anim-award');
+    }
+  }
+  animTimers.push(setTimeout(function(){ if(!skipAnims) finishAnimsSoft(); }, 420));
+}
+function snapStacks(){
+  var wrap=$('tableWrap');
+  if(!wrap) return;
+  Array.prototype.forEach.call(wrap.querySelectorAll('.amt'), function(el){
+    if(el.getAttribute('data-cents')!=null) el.textContent=money(Number(el.getAttribute('data-cents')));
+  });
+}
+function finishAnimsSoft(){
+  var wrap=$('tableWrap');
+  if(!wrap) return;
+  Array.prototype.forEach.call(wrap.querySelectorAll('.anim-deal,.anim-flip,.anim-bet,.anim-fold,.anim-pop,.anim-award,.anim-move'), function(el){
+    el.classList.remove('anim-deal','anim-flip','anim-bet','anim-fold','anim-pop','anim-award','anim-move');
+  });
+  Array.prototype.forEach.call(wrap.querySelectorAll('.chip.anim-sweep'), function(el){ el.remove(); });
+  snapStacks();
+}
+function countStack(el, from, to){
+  var start=Date.now(), dur=280;
+  function tick(){
+    if(skipAnims){ el.textContent=money(to); return; }
+    var t=Math.min(1, (Date.now()-start)/dur);
+    var stepped=Math.round((from+(to-from)*t)/100)*100;
+    el.textContent=money(stepped);
+    if(t<1) animTimers.push(setTimeout(tick, 32));
+  }
+  tick();
 }
 function feltEllipse(wrap){
   var f=$('felt');
@@ -593,6 +776,8 @@ function renderPlay(){
 }
 function renderRebuy(){
   show('start', false); show('play', false); show('endScreen', false); show('rebuyScreen', true);
+  if($('controls')) $('controls').innerHTML='';
+  if($('prompt')) $('prompt').textContent='';
   $('rebuyScreen').innerHTML=
     '<h1 class="neon">Felted</h1>'+
     '<p class="mut">You can rebuy for '+money(S.buyin)+' and keep the session going, or cash out.</p>'+
@@ -620,6 +805,8 @@ function summaryHTML(){
 }
 function renderEnd(){
   show('start', false); show('play', false); show('rebuyScreen', false); show('endScreen', true);
+  if($('controls')) $('controls').innerHTML='';
+  if($('prompt')) $('prompt').textContent='';
   var exp=G.buildExport(S);
   $('endScreen').innerHTML=
     '<h1 class="neon">Session '+esc(S.session)+'</h1>'+
@@ -654,13 +841,13 @@ function stepHold(){
   if(!holdView.cardsUp){
     holdView.cardsUp=true;
     renderPlay();
-    holdTick=setTimeout(stepHold, 700);
+    holdTick=setTimeout(stepHold, 280);
     return;
   }
   if(holdView.boardN<full){
     holdView.boardN++;
     renderPlay();
-    holdTick=setTimeout(stepHold, 650);
+    holdTick=setTimeout(stepHold, 300);
     return;
   }
   holdView.result=true;
@@ -676,7 +863,7 @@ function beginHold(){
     return;
   }
   holdView={cardsUp:false, boardN:S.runoutFrom, result:false};
-  holdTick=setTimeout(stepHold, 450);
+  holdTick=setTimeout(stepHold, 220);
 }
 function dismissHold(){
   if(!S||!S.awaitingContinue) return;
@@ -789,6 +976,8 @@ function bind(){
     location.href='../index.html';
   };
   if($('room')) $('room').onchange=syncCustom;
+  var play=$('play');
+  if(play) play.addEventListener('pointerdown', function(){ if(!motionOff()) finishAnims(); }, true);
   showStart();
   window.addEventListener('resize', function(){
     var wrap=$('tableWrap');

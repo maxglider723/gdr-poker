@@ -1,9 +1,9 @@
-/* GDR Poker service worker. Version v9.
+/* GDR Poker service worker. Version v10.
    HTML and script updates must win over an older cached copy. The previous
    shell (gdr-shell-tournament-1) was cache-first for tournament/*.js, so a
    phone kept the first JavaScript forever while the HTML came from the
    network. That mix left the table with no seats and the old season seeds. */
-const CACHE = 'gdr-shell-v9';
+const CACHE = 'gdr-shell-v10';
 const SHELL = ["./","./index.html","./manifest.webmanifest","./icons/apple-touch-icon.png","./icons/icon-192.png","./icons/icon-512.png","./icons/icon-512-maskable.png"];
 const TOURNAMENT = ["./tournament/","./tournament/index.html","./tournament/engine.js","./tournament/ai.js","./tournament/tournament.js","./tournament/ui.js","./tournament/manifest.webmanifest"];
 const VEGAS = ["./vegas/","./vegas/index.html","./vegas/engine.js","./vegas/ai.js","./vegas/vegas.js","./vegas/ui.js","./vegas/manifest.webmanifest"];
