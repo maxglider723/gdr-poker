@@ -698,10 +698,10 @@ function separateChipsFromTable(wrap, centers, felt){
       var nx=(cx-felt.cx)/Math.max(1, felt.rx-2), ny=(cy-felt.cy)/Math.max(1, felt.ry-2);
       if(nx*nx+ny*ny>1.02) continue;
       nHit=0;
-      for(i=0;i<hard.length;i++) if(hits(box, hard[i], 0.4)) nHit++;
+      for(i=0;i<hard.length;i++) if(hits(box, hard[i], 4)) nHit++;
       if(nHit) continue;
       chipHits=0;
-      for(i=0;i<soft.length;i++) if(hits(box, soft[i], 0.4)) chipHits++;
+      for(i=0;i<soft.length;i++) if(hits(box, soft[i], 2)) chipHits++;
       if(bestAlong==null || chipHits<bestChipHits){
         bestAlong=trial; bestChipHits=chipHits;
       }
@@ -720,7 +720,7 @@ function separateChipsFromTable(wrap, centers, felt){
             var nx3=(cx3-felt.cx)/Math.max(1, felt.rx-2), ny3=(cy3-felt.cy)/Math.max(1, felt.ry-2);
             if(nx3*nx3+ny3*ny3>1.02) continue;
             var hit3=false;
-            for(i=0;i<hard.length;i++) if(hits(box3, hard[i], 0.4)){ hit3=true; break; }
+            for(i=0;i<hard.length;i++) if(hits(box3, hard[i], 4)){ hit3=true; break; }
             if(!hit3){ bestAlong=trial; seat={x:seat.x+px*off*side, y:seat.y+py*off*side}; break; }
           }
           if(bestAlong!=null) break;
@@ -749,7 +749,7 @@ function separateChipsFromTable(wrap, centers, felt){
       var now=el.getBoundingClientRect();
       var nowBox={l:now.left-wrapBox.left, t:now.top-wrapBox.top, r:now.right-wrapBox.left, b:now.bottom-wrapBox.top};
       var stuck=false;
-      for(i=0;i<hard.length;i++) if(hits(nowBox, hard[i], 0.6)){ stuck=true; break; }
+      for(i=0;i<hard.length;i++) if(hits(nowBox, hard[i], 4)){ stuck=true; break; }
       if(!stuck) break;
       var moved=false;
       for(var step=-1; step<=1; step+=2){
@@ -760,7 +760,7 @@ function separateChipsFromTable(wrap, centers, felt){
         now=el.getBoundingClientRect();
         nowBox={l:now.left-wrapBox.left, t:now.top-wrapBox.top, r:now.right-wrapBox.left, b:now.bottom-wrapBox.top};
         stuck=false;
-        for(i=0;i<hard.length;i++) if(hits(nowBox, hard[i], 0.6)){ stuck=true; break; }
+        for(i=0;i<hard.length;i++) if(hits(nowBox, hard[i], 4)){ stuck=true; break; }
         if(!stuck){ bestAlong=next; moved=true; break; }
       }
       if(!moved){
@@ -823,14 +823,17 @@ function clearLiveBits(wrap, centers, felt){
   }
   function blocked(el){
     var box=boxOf(el), i;
-    for(i=0;i<hard.length;i++) if(hits(box, hard[i], 0.4)) return true;
+    for(i=0;i<hard.length;i++) if(hits(box, hard[i], 4)) return true;
     return false;
   }
   Array.prototype.forEach.call(wrap.querySelectorAll(':scope > .chip[data-seat]'), function(el){
     if(!blocked(el)){ hard.push(boxOf(el)); return; }
     var k=Number(el.getAttribute('data-seat'));
-    var seat=centers[k];
+    var seatEl=wrap.querySelectorAll('.seat')[k];
+    var plate=seatEl && seatEl.querySelector('.plate');
+    var seat=plate?{x:plate.getBoundingClientRect().left-wrapBox.left+plate.getBoundingClientRect().width/2, y:plate.getBoundingClientRect().top-wrapBox.top+plate.getBoundingClientRect().height/2}:centers[k];
     if(!seat) return;
+    var startLeft=el.style.left, startTop=el.style.top;
     var dx=felt.cx-seat.x, dy=felt.cy-seat.y, len=Math.hypot(dx, dy)||1;
     var ux=dx/len, uy=dy/len, px=-uy, py=ux;
     var along=((parseFloat(el.style.left)||0)-seat.x)*ux+((parseFloat(el.style.top)||0)-seat.y)*uy;
@@ -838,13 +841,16 @@ function clearLiveBits(wrap, centers, felt){
     for(off=0; off<=18 && !found; off+=3){
       for(side=-1; side<=1 && !found; side+=2){
         if(off===0 && side<0) continue;
-        for(trial=along-10; trial<=along+16; trial+=2){
-          if(trial<8 || trial>len-10) continue;
+        for(trial=Math.max(8, along-16); trial<=Math.min(len-10, along+24); trial+=2){
           el.style.left=Math.round(seat.x+ux*trial+px*off*side)+'px';
           el.style.top=Math.round(seat.y+uy*trial+py*off*side)+'px';
           if(!blocked(el)){ found=true; break; }
         }
       }
+    }
+    if(!found){
+      el.style.left=startLeft;
+      el.style.top=startTop;
     }
     hard.push(boxOf(el));
   });
@@ -862,13 +868,145 @@ function clearLiveBits(wrap, centers, felt){
     dealer.style.top=Math.round(puck.y)+'px';
     if(blocked(dealer)){
       var rad, ang, gx, gy, found=false;
-      for(rad=16; rad<=52 && !found; rad+=4){
+      var dealerLeft=dealer.style.left, dealerTop=dealer.style.top;
+      for(rad=16; rad<=56 && !found; rad+=4){
         for(ang=0; ang<16 && !found; ang++){
           gx=spot.x+Math.cos(ang*Math.PI/8)*rad;
           gy=spot.y+Math.sin(ang*Math.PI/8)*rad;
           dealer.style.left=Math.round(gx)+'px';
           dealer.style.top=Math.round(gy)+'px';
-          if(!blocked(dealer) && Math.hypot(gx-dseat.x, gy-dseat.y)<Math.min(felt.rx, felt.ry)*0.9) found=true;
+          if(!blocked(dealer) && Math.hypot(gx-dseat.x, gy-dseat.y)<Math.min(felt.rx, felt.ry)*0.95) found=true;
+        }
+      }
+      if(!found){
+        dealer.style.left=dealerLeft;
+        dealer.style.top=dealerTop;
+      }
+    }
+  }
+  enforceBetGaps(wrap);
+}
+function enforceBetGaps(wrap){
+  var felt=feltEllipse(wrap);
+  var wrapBox=wrap.getBoundingClientRect();
+  var seats=wrap.querySelectorAll('.seat');
+  function gap(a, b){
+    var dx=Math.max(0, Math.max(a.l-b.r, b.l-a.r));
+    var dy=Math.max(0, Math.max(a.t-b.b, b.t-a.b));
+    if(dx===0 && dy===0) return -1;
+    return Math.hypot(dx, dy);
+  }
+  function boxes(){
+    var out=[];
+    Array.prototype.forEach.call(wrap.querySelectorAll('.seat .plate, .seat .tag, .seat .hole .card, #board, #board .card, #potBox'), function(el){
+      if(!el) return;
+      if(el.classList && el.classList.contains('tag') && !el.textContent.trim()) return;
+      var r=el.getBoundingClientRect();
+      if(r.width<1 || r.height<1) return;
+      out.push({l:r.left, t:r.top, r:r.right, b:r.bottom});
+    });
+    return out;
+  }
+  function tooClose(el, extra){
+    var raw=el.getBoundingClientRect();
+    var box={l:raw.left, t:raw.top, r:raw.right, b:raw.bottom};
+    var i, all=boxes().concat(extra||[]);
+    for(i=0;i<all.length;i++){
+      var other=all[i];
+      if(other.left!=null) other={l:other.left, t:other.top, r:other.right, b:other.bottom};
+      if(gap(box, other)<2) return true;
+    }
+    return false;
+  }
+  Array.prototype.forEach.call(wrap.querySelectorAll(':scope > .chip[data-seat]'), function(el){
+    if(!tooClose(el)) return;
+    var k=Number(el.getAttribute('data-seat'));
+    var seatEl=seats[k];
+    var plate=seatEl && seatEl.querySelector('.plate');
+    if(!plate) return;
+    var pr=plate.getBoundingClientRect();
+    var seat={x:pr.left-wrapBox.left+pr.width/2, y:pr.top-wrapBox.top+pr.height/2};
+    var dx=felt.cx-seat.x, dy=felt.cy-seat.y, len=Math.hypot(dx, dy)||1;
+    var ux=dx/len, uy=dy/len;
+    var along=((parseFloat(el.style.left)||0)-seat.x)*ux+((parseFloat(el.style.top)||0)-seat.y)*uy;
+    var startLeft=el.style.left, startTop=el.style.top, trial, found=false;
+    for(trial=along+1; trial<=len-12; trial+=1){
+      el.style.left=Math.round(seat.x+ux*trial)+'px';
+      el.style.top=Math.round(seat.y+uy*trial)+'px';
+      if(!tooClose(el)){ found=true; break; }
+    }
+    if(!found){
+      for(trial=along-1; trial>=8; trial-=1){
+        el.style.left=Math.round(seat.x+ux*trial)+'px';
+        el.style.top=Math.round(seat.y+uy*trial)+'px';
+        if(!tooClose(el)){ found=true; break; }
+      }
+    }
+    if(!found){
+      var px=-uy, py=ux, off, side;
+      for(off=2; off<=18 && !found; off+=2){
+        for(side=-1; side<=1 && !found; side+=2){
+          for(trial=16; trial<=len-12; trial+=2){
+            if(trial<8 || trial>len-12) continue;
+            el.style.left=Math.round(seat.x+ux*trial+px*off*side)+'px';
+            el.style.top=Math.round(seat.y+uy*trial+py*off*side)+'px';
+            if(!tooClose(el)){ found=true; break; }
+          }
+        }
+      }
+    }
+    if(!found){
+      el.style.left=startLeft;
+      el.style.top=startTop;
+    }
+  });
+  var dealer=wrap.querySelector(':scope > .dbtn');
+  if(dealer){
+    var chipBoxes=[];
+    Array.prototype.forEach.call(wrap.querySelectorAll(':scope > .chip'), function(chip){
+      var r=chip.getBoundingClientRect();
+      chipBoxes.push({l:r.left, t:r.top, r:r.right, b:r.bottom});
+    });
+    if(tooClose(dealer, chipBoxes)){
+      var dk=Number(dealer.getAttribute('data-seat'));
+      var dseatEl=seats[dk];
+      var dplate=dseatEl && dseatEl.querySelector('.plate');
+      if(dplate){
+        var dpr=dplate.getBoundingClientRect();
+        var dseat={x:dpr.left+dpr.width/2, y:dpr.top+dpr.height/2};
+        var chip=wrap.querySelector(':scope > .chip[data-seat="'+dk+'"]');
+        var origin=chip?chip.getBoundingClientRect():dpr;
+        var ox=chip?(origin.left+origin.right)/2:dseat.x;
+        var oy=chip?(origin.top+origin.bottom)/2:dseat.y;
+        var rad, ang, found=false;
+        var keepL=dealer.style.left, keepT=dealer.style.top;
+        var dw=dealer.offsetWidth||18, dh=dealer.offsetHeight||18;
+        var candidates=[];
+        var chipBox=chip?chip.getBoundingClientRect():null;
+        if(chipBox){
+          candidates.push([chipBox.right+dw/2+4, (chipBox.top+chipBox.bottom)/2]);
+          candidates.push([chipBox.left-dw/2-4, (chipBox.top+chipBox.bottom)/2]);
+          candidates.push([(chipBox.left+chipBox.right)/2, chipBox.bottom+dh/2+4]);
+          candidates.push([(chipBox.left+chipBox.right)/2, chipBox.top-dh/2-4]);
+        }
+        var origins=[{x:ox, y:oy},{x:dseat.x, y:dseat.y}];
+        for(var oi=0; oi<origins.length; oi++){
+          for(rad=16; rad<=72; rad+=3){
+            for(ang=0; ang<24; ang++){
+              candidates.push([origins[oi].x+Math.cos(ang*Math.PI/12)*rad, origins[oi].y+Math.sin(ang*Math.PI/12)*rad]);
+            }
+          }
+        }
+        var limit=Math.min(felt.rx, felt.ry)*1.2;
+        for(var ci=0; ci<candidates.length && !found; ci++){
+          var gx=candidates[ci][0], gy=candidates[ci][1];
+          dealer.style.left=Math.round(gx-wrapBox.left)+'px';
+          dealer.style.top=Math.round(gy-wrapBox.top)+'px';
+          if(!tooClose(dealer, chipBoxes) && Math.hypot(gx-dseat.x, gy-dseat.y)<limit) found=true;
+        }
+        if(!found){
+          dealer.style.left=keepL;
+          dealer.style.top=keepT;
         }
       }
     }
@@ -1318,7 +1456,7 @@ function besideBetSpot(spot, seat, felt, size, placed){
     distSeat=Math.hypot(x-seat.x, y-seat.y);
     if(distSpot>44 || distSeat>len*0.92) continue;
     r=rectOf(x, y, size, size); nHit=0;
-    for(k=0;k<placed.length;k++){ if(hits(r, placed[k], 1)) nHit++; }
+    for(k=0;k<placed.length;k++){ if(hits(r, placed[k], 4)) nHit++; }
     score=nHit*1000+distSpot;
     if(nHit===0) return {x:x, y:y};
     if(score<bestScore){ bestScore=score; best={x:x, y:y}; }

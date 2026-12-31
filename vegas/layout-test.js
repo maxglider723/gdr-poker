@@ -140,6 +140,27 @@ function overlapScript(){
         if(along<0.05 || along>0.95 || off>24) bad='bet spot off line '+k;
         var nx=(cx-fcx)/Math.max(1, feltBox.w/2), ny=(cy-fcy)/Math.max(1, feltBox.h/2);
         if(nx*nx+ny*ny>1.02) bad='bet spot off felt '+k;
+        var chipBox=rect(chip);
+        function gapTo(a, b){
+          var dx=Math.max(0, Math.max(a.l-b.r, b.l-a.r));
+          var dy=Math.max(0, Math.max(a.t-b.b, b.t-a.b));
+          if(dx===0 && dy===0) return -1;
+          return Math.hypot(dx, dy);
+        }
+        Array.prototype.forEach.call(seatEls, function(other){
+          if(bad) return;
+          var plate=other.querySelector('.plate');
+          if(plate && gapTo(chipBox, rect(plate))<2) bad='bet spot touches plate';
+          var tag=other.querySelector('.tag');
+          if(tag && tag.textContent.trim() && gapTo(chipBox, rect(tag))<2) bad='bet spot touches label';
+          Array.prototype.forEach.call(other.querySelectorAll('.hole .card'), function(card){
+            if(!bad && card.getBoundingClientRect().width>1 && gapTo(chipBox, rect(card))<2) bad='bet spot touches card';
+          });
+        });
+        var boardEl=document.getElementById('board');
+        var potEl=document.getElementById('potBox');
+        if(!bad && boardEl && gapTo(chipBox, rect(boardEl))<2) bad='bet spot touches board';
+        if(!bad && potEl && gapTo(chipBox, rect(potEl))<2) bad='bet spot touches pot';
         var label=chip.querySelector('.betamt');
         if(!label || !label.textContent.trim()) bad='bet label missing';
         else if(label.scrollWidth>label.clientWidth+1 || getComputedStyle(label).color!=='rgb(255, 255, 255)') bad='bet label unreadable';

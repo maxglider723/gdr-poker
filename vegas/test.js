@@ -312,7 +312,7 @@ var session=fs.readFileSync(path.join(__dirname, '..', 'session.json'), 'utf8');
 check(session.indexOf('next_session')>=0, 'shared counter file untouched in content shape');
 var sw=fs.readFileSync(path.join(__dirname, '..', 'sw.js'), 'utf8');
 check(sw.indexOf('vegas')>=0, 'service worker knows vegas');
-check(sw.indexOf('gdr-shell-v19')>=0, 'service worker cache version was bumped');
+check(sw.indexOf('gdr-shell-v20')>=0, 'service worker cache version was bumped');
 var vegasHtml=fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
 var vegasUi=fs.readFileSync(path.join(__dirname, 'ui.js'), 'utf8');
 check(vegasHtml.indexOf('radial-gradient(1200px 500px at 50% -10%')<0, 'top page gradient is gone');
