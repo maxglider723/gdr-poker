@@ -118,8 +118,44 @@ function overlapScript(){
     });
     add(document.getElementById('potBox'), 'banner');
     add(document.getElementById('board'), 'board');
-    Array.prototype.forEach.call(wrap.querySelectorAll('.chip'), function(chip, n){ add(chip, 'chip '+n); });
-    add(wrap.querySelector('.dbtn'), 'dealer');
+    Array.prototype.forEach.call(wrap.querySelectorAll(':scope > .chip'), function(chip, n){ add(chip, 'chip '+n); });
+    add(wrap.querySelector(':scope > .dbtn'), 'dealer');
+    var feltNow=document.getElementById('felt');
+    if(feltNow){
+      var feltBox=rect(feltNow);
+      var fcx=feltBox.l+feltBox.w/2, fcy=feltBox.t+feltBox.h/2;
+      var seatEls=wrap.querySelectorAll('.seat');
+      var bad='';
+      Array.prototype.forEach.call(wrap.querySelectorAll(':scope > .chip[data-seat]'), function(chip){
+        if(bad) return;
+        var k=Number(chip.getAttribute('data-seat'));
+        var seat=seatEls[k];
+        if(!seat){ bad='bet spot missing seat'; return; }
+        var plate=seat.querySelector('.plate')||seat;
+        var sr=rect(plate), cr=rect(chip);
+        var sx=sr.l+sr.w/2, sy=sr.t+sr.h/2, cx=cr.l+cr.w/2, cy=cr.t+cr.h/2;
+        var vx=fcx-sx, vy=fcy-sy, len=Math.hypot(vx, vy)||1;
+        var along=((cx-sx)*vx+(cy-sy)*vy)/(len*len);
+        var off=Math.abs((cx-sx)*vy-(cy-sy)*vx)/len;
+        if(along<0.05 || along>0.95 || off>24) bad='bet spot off line '+k;
+        var nx=(cx-fcx)/Math.max(1, feltBox.w/2), ny=(cy-fcy)/Math.max(1, feltBox.h/2);
+        if(nx*nx+ny*ny>1.02) bad='bet spot off felt '+k;
+        var label=chip.querySelector('.betamt');
+        if(!label || !label.textContent.trim()) bad='bet label missing';
+        else if(label.scrollWidth>label.clientWidth+1 || getComputedStyle(label).color!=='rgb(255, 255, 255)') bad='bet label unreadable';
+      });
+      if(bad) return bad;
+      var dealer=wrap.querySelector(':scope > .dbtn');
+      if(dealer){
+        var dk=Number(dealer.getAttribute('data-seat'));
+        var dseat=seatEls[dk];
+        if(dseat){
+          var dr=rect(dealer), pr=rect(dseat.querySelector('.plate')||dseat);
+          var ddx=(dr.l+dr.w/2)-(pr.l+pr.w/2), ddy=(dr.t+dr.h/2)-(pr.t+pr.h/2);
+          if(Math.hypot(ddx, ddy)>Math.min(feltBox.w, feltBox.h)*0.55) return 'dealer far from button seat';
+        }
+      }
+    }
     var i, j;
     for(i=0;i<items.length;i++){
       if(clipped(items[i].el, box)) return items[i].name+' clipped';
@@ -235,8 +271,9 @@ async function runViewport(browser, base, width, height, seats){
       return new Promise(function(resolve){
         var n=0;
         (function wait(){
-          var busy=document.querySelector('#tableWrap .anim-deal, #tableWrap .anim-flip, #tableWrap .anim-bet, #tableWrap .anim-move, #tableWrap .anim-pop, #fx .anim-deal, #fx .anim-bet, #fx .anim-move');
-          if(!busy || n++>30) resolve();
+          var fx=document.getElementById('fx');
+          var busy=document.querySelector('#tableWrap .anim-deal, #tableWrap .anim-flip, #tableWrap .anim-bet, #tableWrap .anim-move, #tableWrap .anim-pop, #fx .anim-deal, #fx .anim-bet, #fx .anim-move, #fx .anim-sweep');
+          if((!busy && !(fx && fx.childNodes.length)) || n++>40) resolve();
           else setTimeout(wait, 40);
         })();
       });
