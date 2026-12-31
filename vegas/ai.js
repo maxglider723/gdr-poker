@@ -11,20 +11,22 @@ var P={
   tourist:{open:4.2, limp:1.2, call:2.2, three:12.5, cbet:.22, barrel:.08, riverGive:.92, missBluff:.02, semi:.04, stab:.04, value:.58, big:.80, raise:.84, valueFreq:.35, respect:.08, callAdj:.16, passive:true, bigOnlyStrong:true},
   local:{open:9.4, limp:99, call:8.2, three:12.8, cbet:.48, barrel:.22, riverGive:.82, missBluff:.02, semi:.08, stab:.06, value:.64, big:.84, raise:.86, valueFreq:.55, respect:.16, callAdj:-.04, passive:false, bigOnlyStrong:true, raiseOnlyStrong:true},
   solid:{open:7.2, limp:99, call:5.6, three:9.4, cbet:.64, barrel:.36, riverGive:.55, missBluff:.12, semi:.28, stab:.18, value:.58, big:.78, raise:.76, valueFreq:.78, respect:.09, callAdj:.02, passive:false},
-  maniac:{open:3.4, limp:99, call:3.2, three:6.4, cbet:.82, barrel:.52, riverGive:.38, missBluff:.42, semi:.46, stab:.42, value:.50, big:.70, raise:.66, valueFreq:.88, respect:.03, callAdj:.08, passive:false}
+  maniac:{open:3.4, limp:99, call:3.2, three:6.4, cbet:.82, barrel:.52, riverGive:.38, missBluff:.42, semi:.46, stab:.42, value:.50, big:.70, raise:.66, valueFreq:.88, respect:.03, callAdj:.08, passive:false},
+  drunk:{open:2.2, limp:0.4, call:1.2, three:8, cbet:.55, barrel:.4, riverGive:.3, missBluff:.35, semi:.7, stab:.4, value:.45, big:.62, raise:.6, valueFreq:.7, respect:.01, callAdj:.28, passive:false}
 };
 var K={
   tourist:{d3:7.2, b4:0, pair:.95, draw:.92, flt:.28, ovr:.42, rv:.78},
   local:{d3:11.2, b4:0, pair:.48, draw:.50, flt:.04, ovr:.04, rv:.28},
   solid:{d3:8.4, b4:.03, pair:.62, draw:.74, flt:.16, ovr:.12, rv:.38},
-  maniac:{d3:5.2, b4:.08, pair:.78, draw:.88, flt:.32, ovr:.24, rv:.52}
+  maniac:{d3:5.2, b4:.08, pair:.78, draw:.88, flt:.32, ovr:.24, rv:.52},
+  drunk:{d3:3.5, b4:.12, pair:.98, draw:.98, flt:.55, ovr:.7, rv:.9}
 };
 var DEFAULT=P.solid, KD=K.solid;
 
 function typeOf(st, i, ctx){
   var p=st.players[i];
-  if(ctx&&ctx.types&&ctx.types[p.name]) return ctx.types[p.name];
-  return p.type||'solid';
+  var t=(ctx&&ctx.types&&ctx.types[p.name])||p.type||'solid';
+  return t==='ces'?'tourist':t;
 }
 function inPos(st, i){
   var n=st.players.length, o=function(j){ return (j-st.button-1+n)%n; };
@@ -238,10 +240,43 @@ function postflop(st, i, rng, ctx){
   if(kind==='tourist'&&L.toCall<=bb*3&&rng()<0.35) return {type:'call'};
   return {type:'fold'};
 }
+function drunkAct(st, i, rng){
+  var p=st.players[i], L=E.legal(st, i), bb=st.bbAmt||200;
+  var dr=st.board.length>=3?drawInfo(p.hole, st.board):{any:false};
+  if(rng()<0.1&&L.canRaise){
+    var wild=Math.max(L.minTo, E.r10((L.pot||bb)* (1.15+rng()*0.7)));
+    return sizeTo(st, p, L, wild);
+  }
+  if(st.board.length>=3&&rng()<0.08){
+    dr={any:rng()<0.5, flush:false, oesd:false, gut:false};
+  }
+  if(st.street==='preflop'){
+    if(st.streetRaises===0){
+      if(L.toCall===0) return rng()<0.2&&L.canRaise?sizeTo(st, p, L, bb*4):{type:'check'};
+      if(rng()<0.12&&L.canRaise) return sizeTo(st, p, L, Math.max(L.minTo, st.currentBet*3));
+      return {type:'call'};
+    }
+    if(L.toCall<=bb*8||rng()<0.72) return L.toCall?{type:'call'}:{type:'check'};
+    return passOrFold(L);
+  }
+  if(rng()<0.12){
+    if(L.canRaise) return sizeTo(st, p, L, Math.max(L.minTo, L.pot));
+    return L.toCall?{type:'call'}:{type:'check'};
+  }
+  if(L.toCall===0){
+    if(L.canRaise&&(dr.any||rng()<0.28)) return sizeTo(st, p, L, Math.max(bb, L.pot*(0.65+rng()*0.7)));
+    return {type:'check'};
+  }
+  if(dr.any||L.toCall<=Math.max(bb*2, L.pot*0.5)||rng()<0.68) return {type:'call'};
+  return {type:'fold'};
+}
 function decide(st, i, rng, ctx){
   rng=rng||Math.random;
   ctx=ctx||{};
-  try { return st.street==='preflop'?preflop(st, i, rng, ctx):postflop(st, i, rng, ctx); }
+  try {
+    if(typeOf(st, i, ctx)==='drunk') return drunkAct(st, i, rng);
+    return st.street==='preflop'?preflop(st, i, rng, ctx):postflop(st, i, rng, ctx);
+  }
   catch(e){
     var L=E.legal(st, i);
     return L.toCall>0?{type:'fold'}:{type:'check'};

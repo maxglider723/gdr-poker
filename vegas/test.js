@@ -53,11 +53,52 @@ eq(G.dropOn(2000, false, G.roomOf('venetian'), 200), 0, 'no drop without flop');
   var rng=G.makeRng(3);
   var mix=G.mixTypes(8, rng);
   eq(mix.length, 8, 'mix size');
-  check(mix.indexOf('tourist')>=0, 'tourists seated');
+  check(mix.indexOf('tourist')>=0 || mix.indexOf('ces')>=0, 'tourists or CES attendees seated');
   check(mix.indexOf('local')>=0, 'locals seated');
-  var names=G.drawCast(8, G.makeRng(9)).map(function(p){ return p.name; });
+  check(mix.indexOf('drunk')>=0, 'drunk seated');
+  var drunks=mix.filter(function(t){ return t==='drunk'; }).length;
+  check(drunks===1 || drunks===2, 'one or two drunks');
+  var cast=G.drawCast(8, G.makeRng(9));
+  var names=cast.map(function(p){ return p.name; });
+  eq(new Set(names).size, names.length, 'draw names unique');
+  check(cast.some(function(p){ return p.gender==='f'; }) && cast.some(function(p){ return p.gender==='m'; }), 'table mixes genders');
   check(names.indexOf('Marshall')<0, 'Marshall is not at the table');
   check(names.indexOf('Christian')<0, 'home-game names stay out');
+})();
+
+(function(){
+  var typeGender={}, seed, mix, cast, names, f, m, c, drunks, loose;
+  for(seed=1; seed<=200; seed++){
+    mix=G.mixTypes(8, G.makeRng(seed));
+    c={tourist:0, ces:0, local:0, solid:0, maniac:0, drunk:0};
+    mix.forEach(function(t){ c[t]++; });
+    loose=c.tourist+c.ces;
+    drunks=c.drunk;
+    check(mix.length===8, 'mix size seed '+seed);
+    check(loose>=3 && loose<=5, 'loose seats seed '+seed);
+    check(drunks===1 || drunks===2, 'drunk count seed '+seed);
+    check(c.local>=1 && c.local<=3, 'locals seed '+seed);
+    check(c.solid>=1 && c.solid<=2, 'solids seed '+seed);
+    check(c.maniac<=1, 'maniac seed '+seed);
+    cast=G.drawCast(seed%2?8:9, G.makeRng(seed+400));
+    names=cast.map(function(p){ return p.name; });
+    eq(new Set(names).size, names.length, 'unique names seed '+seed);
+    f=cast.filter(function(p){ return p.gender==='f'; }).length;
+    m=cast.filter(function(p){ return p.gender==='m'; }).length;
+    check(f>=2 && m>=2, 'gender mix seed '+seed);
+    cast.forEach(function(p){
+      check(p.gender==='f' || p.gender==='m', 'gender set for '+p.name);
+      check(G.nameFitsGender(p.name, p.gender), p.name+' fits '+p.gender);
+      typeGender[p.type]=typeGender[p.type]||{f:0,m:0};
+      typeGender[p.type][p.gender]++;
+    });
+  }
+  ['ces','tourist','drunk','local','solid','maniac'].forEach(function(t){
+    check(typeGender[t] && typeGender[t].f>0 && typeGender[t].m>0, t+' appears as both genders');
+  });
+  check(fs.readFileSync(path.join(__dirname, 'ai.js'), 'utf8').indexOf('gender')<0, 'AI never reads gender');
+  eq(G.pronouns('f').subj, 'she', 'female pronoun');
+  eq(G.pronouns('m').subj, 'he', 'male pronoun');
 })();
 
 function playSession(opts){
@@ -94,11 +135,74 @@ function playSession(opts){
   eq(typeof exp.vegas.tipTotal, 'number', 'tip total');
   eq(exp.session, 'V001', 'local vegas numbering');
   check(exp.names.indexOf('Max')===0, 'Max first in export');
+  var tableNames=S.table.players.map(function(p){ return p.name; });
+  eq(new Set(tableNames).size, tableNames.length, stakes+' table names stay unique');
+  var seen={};
+  var genderOf={};
+  exp.vegas.opponents.forEach(function(o){
+    check(o.gender==='f' || o.gender==='m', stakes+' opponent gender for '+o.name);
+    check(G.nameFitsGender(o.name, o.gender) || /\s\d+$/.test(o.name), stakes+' opponent name fits gender '+o.name);
+    genderOf[o.name]=o.gender;
+  });
+  eq(new Set(exp.vegas.opponents.map(function(o){ return o.name; })).size, exp.vegas.opponents.length, stakes+' opponent names stay unique across the session');
+  exp.history.forEach(function(h){
+    var handNames=h.players.map(function(p){ return p.name; });
+    eq(new Set(handNames).size, handNames.length, stakes+' unique names hand '+h.handNo);
+    var women=0, men=0;
+    h.players.forEach(function(p){
+      seen[p.name]=1;
+      if(p.name!=='Max'){
+        check(!!p.type && !!p.gender, 'hand records type and gender for '+p.name);
+        check(p.gender===genderOf[p.name], stakes+' hand gender matches roster for '+p.name);
+        if(p.gender==='f') women++; else if(p.gender==='m') men++;
+      }
+      var snap=exp.decisionSnapshots.filter(function(s){ return s.public.current.hand===h.handNo; })[0];
+      if(p.name==='Max' && snap) eq((p.hole||[]).join(' '), snap.public.current.hole.join(' '), stakes+' hole matches decision cards hand '+h.handNo);
+      var line=(h.hh||[]).filter(function(x){ return x.indexOf(p.name+' shows')===0; })[0];
+      if(line){
+        var shown=(line.match(/\[([^\]]+)\]/)||[])[1]||'';
+        var pretty=(p.hole||[]).map(function(c){ return E.cardPretty(E.parseCard(c)); }).join(' ');
+        eq(pretty.replace(/\s/g,''), shown.replace(/\s/g,''), stakes+' hole matches showdown '+p.name+' hand '+h.handNo);
+      }
+    });
+    check(women>=1 && men>=1, stakes+' hand '+h.handNo+' still has a gender mix');
+  });
+  Object.keys(seen).forEach(function(n){
+    if(n==='Max') return;
+    check(exp.vegas.opponents.some(function(o){ return o.name===n && o.type && o.gender; }), stakes+' opponents include '+n);
+  });
+  var leftover=/^(Badge|Booth|Splash|Steady|Expo|Lanyard|Nightowl|Tipsy|Highball|Neon|Lastcall|Visitor|Hall C|Regular):/;
+  (S.talkAll||[]).forEach(function(line){
+    check(!leftover.test(line), stakes+' talk uses seated names: '+line);
+    var narr=/^([A-Za-z]+) taps the felt\. (He|She) /.exec(line);
+    if(narr) eq(narr[2], genderOf[narr[1]]==='f'?'She':'He', stakes+' narration pronoun for '+narr[1]);
+    var drunk=/^([A-Za-z]+): I call\. Wait, is it my turn\? Dealer: not yet\. (He|She) laughs/.exec(line);
+    if(drunk) eq(drunk[2], genderOf[drunk[1]]==='f'?'She':'He', stakes+' drunk pronoun for '+drunk[1]);
+  });
+  (S.log||[]).forEach(function(line){
+    var left=/^([A-Za-z]+) racks up\. (He|She) is done/.exec(line);
+    if(left) eq(left[2], genderOf[left[1]]==='f'?'She':'He', stakes+' refill pronoun for '+left[1]);
+  });
+  check((S.talkAll||[]).some(function(line){ return / (He|She) /.test(line); }), stakes+' narration uses pronouns');
   check(JSON.stringify(exp).indexOf('session.json')<0, 'export does not mention session.json');
   var start=S.seatsN*S.buyin + S.rebuys*S.buyin + (S.refillTotal||0);
   var now=0; S.table.players.forEach(function(p){ now+=p.stack; });
   eq(now+S.rakeTotal+S.dropTotal+S.tipTotal, start, stakes+' chips leave only as rake, drop, or tip');
 });
+
+(function(){
+  var rng=G.makeRng(17);
+  var S=G.createSession({rng:rng, seed:17, sessionNumber:1, handLimit:8, buyin:30000, seats:9, room:'venetian', stakes:'1/2'});
+  var actor=-1, i;
+  for(i=0;i<S.table.players.length;i++) if(S.table.players[i].name!=='Max' && S.table.players[i].inHand){ actor=i; break; }
+  check(actor>=0, 'found an opponent to test');
+  var types={};
+  S.seats.forEach(function(p){ types[p.name]=p.type; });
+  var before=AI.decide(S.table, actor, G.makeRng(44), {types:types, bb:S.table.bbAmt});
+  S.seats.forEach(function(p){ if(p.gender==='f') p.gender='m'; else if(p.gender==='m') p.gender='f'; });
+  var after=AI.decide(S.table, actor, G.makeRng(44), {types:types, bb:S.table.bbAmt});
+  eq(JSON.stringify(after), JSON.stringify(before), 'flipping gender does not change the action');
+})();
 
 (function(){
   var S=playSession({room:'wynn', tip:false, seed:5, stakes:'1/2'});
@@ -140,7 +244,7 @@ var session=fs.readFileSync(path.join(__dirname, '..', 'session.json'), 'utf8');
 check(session.indexOf('next_session')>=0, 'shared counter file untouched in content shape');
 var sw=fs.readFileSync(path.join(__dirname, '..', 'sw.js'), 'utf8');
 check(sw.indexOf('vegas')>=0, 'service worker knows vegas');
-check(sw.indexOf('gdr-shell-v7')>=0, 'service worker cache version was bumped');
+check(sw.indexOf('gdr-shell-v8')>=0, 'service worker cache version was bumped');
 check(sw.indexOf("cache:'no-cache'")>=0, 'app code is revalidated with the network');
 var tour=fs.readFileSync(path.join(__dirname, '..', 'tournament', 'index.html'), 'utf8');
 check(tour.indexOf('href="../vegas/"')>=0, 'tournament links to vegas');
