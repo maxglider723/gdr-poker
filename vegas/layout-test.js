@@ -289,6 +289,22 @@ function overlapScript(){
     var sub=document.querySelector('#meta .sub');
     if(sub && sub.scrollWidth>sub.clientWidth+1) return 'header stats clipped';
     if(sub && sub.getClientRects().length>1) return 'header stats wrapped';
+    var opp=[].slice.call(wrap.querySelectorAll('.seat:not(.hero)'));
+    for(i=0;i<opp.length;i++){
+      var badge=opp[i].querySelector('.tbadge');
+      var gender=opp[i].querySelector('.avatar');
+      if(!badge || !badge.querySelector('svg') || getComputedStyle(badge).display==='none' || badge.getBoundingClientRect().width<8) return 'missing type badge '+i;
+      if(!gender || !gender.querySelector('svg') || getComputedStyle(gender).display==='none' || gender.getBoundingClientRect().width<8) return 'missing gender figure '+i;
+      var plate=opp[i].querySelector('.plate');
+      if(plate && badge.getBoundingClientRect().bottom>plate.getBoundingClientRect().bottom+1) return 'badge clipped '+i;
+    }
+    var puck=wrap.querySelector(':scope > .dbtn');
+    if(puck){
+      var puckBox=puck.getBoundingClientRect();
+      if(puckBox.width<19 || puckBox.width>23 || puckBox.height<19 || puckBox.height>23) return 'dealer size '+Math.round(puckBox.width);
+    }
+    var boardCard=document.querySelector('#board .card, #board .slot');
+    if(boardCard && boardCard.getBoundingClientRect().width<26) return 'board card small '+Math.round(boardCard.getBoundingClientRect().width);
     return '';
   };
 }
@@ -301,6 +317,7 @@ async function checkPanelRows(browser, base, width, height){
   await page.reload({waitUntil:'networkidle0'});
   await page.click('#btnStart');
   await page.waitForSelector('#controls button');
+  checkPanelRows.table=null;
   var counts=[3,4,5];
   for(var i=0;i<counts.length;i++){
     await page.evaluate(function(rows){
@@ -319,6 +336,15 @@ async function checkPanelRows(browser, base, width, height){
     if(problem){
       await page.close();
       return width+'x'+height+' rows '+counts[i]+' '+problem;
+    }
+    var tableBox=await page.evaluate(function(){
+      var r=document.getElementById('tableWrap').getBoundingClientRect();
+      return {t:Math.round(r.top), l:Math.round(r.left), w:Math.round(r.width), h:Math.round(r.height)};
+    });
+    if(!checkPanelRows.table) checkPanelRows.table=tableBox;
+    else if(Math.abs(checkPanelRows.table.h-tableBox.h)>1 || Math.abs(checkPanelRows.table.t-tableBox.t)>1 || Math.abs(checkPanelRows.table.w-tableBox.w)>1){
+      await page.close();
+      return width+'x'+height+' table resized across panel rows';
     }
   }
   await page.close();
@@ -353,6 +379,10 @@ async function runViewport(browser, base, width, height, seats){
     prompt:rect(first.prompt)
   };
   var startHand=await page.evaluate(function(){ return (document.getElementById('meta')||{}).innerText||''; });
+  var tableLock=await page.evaluate(function(){
+    var r=document.getElementById('tableWrap').getBoundingClientRect();
+    return {t:Math.round(r.top), l:Math.round(r.left), w:Math.round(r.width), h:Math.round(r.height)};
+  });
   var sawResult=false, guard=0, problem='';
   while(guard++<80){
     await new Promise(function(r){ setTimeout(r, 70); });
@@ -368,6 +398,12 @@ async function runViewport(browser, base, width, height, seats){
       });
     });
     var now=await sample(page);
+    var tableNow=await page.evaluate(function(){
+      var r=document.getElementById('tableWrap').getBoundingClientRect();
+      return {t:Math.round(r.top), l:Math.round(r.left), w:Math.round(r.width), h:Math.round(r.height)};
+    });
+    var tableMove=same(tableLock, tableNow, width+'x'+height+' table');
+    if(tableMove) problem=tableMove;
     if((locked.controls && now.controls && Math.abs(locked.controls.height-now.controls.height)>1) || (locked.table && now.table && Math.abs(locked.table.height-now.table.height)>1)){
       locked.controls=rect(now.controls);
       locked.table=rect(now.table);
