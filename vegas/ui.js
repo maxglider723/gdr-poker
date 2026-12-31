@@ -59,8 +59,8 @@ function clearAnims(){
 function revealLive(){
   var wrap=$('tableWrap');
   if(!wrap) return;
-  Array.prototype.forEach.call(wrap.querySelectorAll('.anim-deal,.anim-flip,.anim-bet,.anim-sweep,.anim-fold,.anim-pop,.anim-award,.anim-move,.wait'), function(el){
-    el.classList.remove('anim-deal','anim-flip','anim-bet','anim-sweep','anim-fold','anim-pop','anim-award','anim-move','wait');
+  Array.prototype.forEach.call(wrap.querySelectorAll('.anim-deal,.anim-flip,.anim-bet,.anim-sweep,.anim-fold,.anim-pop,.anim-award,.anim-move,.wait,.anim-hold'), function(el){
+    el.classList.remove('anim-deal','anim-flip','anim-bet','anim-sweep','anim-fold','anim-pop','anim-award','anim-move','wait','anim-hold');
   });
   var fx=$('fx');
   if(!fx) return;
@@ -97,19 +97,30 @@ function heroLabel(hole, board){
 }
 function rectOf(x,y,w,h){ return {l:x-w/2,t:y-h/2,r:x+w/2,b:y+h/2}; }
 function hits(a,b,gap){ gap=gap||0; return a.l<b.r+gap && b.l<a.r+gap && a.t<b.b+gap && b.t<a.b+gap; }
+function seatSize(el){
+  var box=el.getBoundingClientRect(), w=box.width, h=box.height, i, r;
+  for(i=0;i<el.children.length;i++){
+    r=el.children[i].getBoundingClientRect();
+    if(!r.width && !r.height) continue;
+    w=Math.max(w, r.right-box.left, box.right-r.left);
+    h=Math.max(h, r.bottom-box.top, box.bottom-r.top);
+  }
+  return {w:Math.ceil(w), h:Math.ceil(h)};
+}
 function seatCenters(n, W, H, sizes){
-  var pad=2, i, out=[], sw=0, sh=0;
+  var pad=4, i, out=[], sw=0, sh=0;
   for(i=1;i<n;i++){ sw=Math.max(sw, sizes[i].w); sh=Math.max(sh, sizes[i].h); }
   if(!sw) sw=78; if(!sh) sh=58;
   var hh=sizes[0]?sizes[0].h:sh;
-  var xL=pad+sw/2+2, xR=Math.max(xL+8, W-pad-sw/2-2);
+  var xL=pad+sw/2, xR=Math.max(xL+8, W-pad-sw/2);
   var topY=pad+sh/2;
   out[0]={x:W/2, y:H-pad-hh/2};
-  var heroTop=Math.max(topY+sh, out[0].y-hh/2-4);
+  var colTop=topY+sh/2+6;
+  var heroTop=Math.max(colTop+sh, out[0].y-hh/2-6);
   function placeCol(idxs, x, y0, y1){
     var total=0, k, h, gap, y;
     for(k=0;k<idxs.length;k++) total+=sizes[idxs[k]]?sizes[idxs[k]].h:sh;
-    gap=Math.max(3, (y1-y0-total)/Math.max(1, idxs.length+1));
+    gap=Math.max(6, (y1-y0-total)/Math.max(1, idxs.length+1));
     y=y0+gap;
     for(k=0;k<idxs.length;k++){
       h=sizes[idxs[k]]?sizes[idxs[k]].h:sh;
@@ -117,20 +128,72 @@ function seatCenters(n, W, H, sizes){
       y+=h+gap;
     }
   }
-  if(n>=10){
-    placeCol([3,2,1], xL, pad, heroTop);
-    out[4]={x:xL+(xR-xL)*0.22, y:topY};
+  if((H<360 || (window.innerHeight||H)<700) && n>=10){
+    placeCol([2,1], xL, colTop, heroTop);
+    out[3]={x:W*0.20, y:topY};
+    out[4]={x:W*0.40, y:topY};
+    out[5]={x:W*0.60, y:topY};
+    out[6]={x:W*0.80, y:topY};
+    placeCol([8,7], xR, colTop, heroTop);
+    out[9]={x:xR, y:(colTop+heroTop)/2};
+  } else if(H<360 || (window.innerHeight||H)<700){
+    placeCol([2,1], xL, colTop, heroTop);
+    out[3]={x:W*0.22, y:topY};
+    out[4]={x:W*0.41, y:topY};
+    out[5]={x:W*0.59, y:topY};
+    out[6]={x:W*0.78, y:topY};
+    placeCol([8,7], xR, colTop, heroTop);
+  } else if(n>=10){
+    placeCol([3,2,1], xL, colTop, heroTop);
+    out[4]={x:W*0.28, y:topY};
     out[5]={x:W/2, y:topY};
-    out[6]={x:xL+(xR-xL)*0.78, y:topY};
-    placeCol([7,8,9], xR, pad, heroTop);
+    out[6]={x:W*0.72, y:topY};
+    placeCol([7,8,9], xR, colTop, heroTop);
   } else {
-    placeCol([3,2,1], xL, pad, heroTop);
-    out[4]={x:xL+(xR-xL)*0.28, y:topY};
-    out[5]={x:xL+(xR-xL)*0.72, y:topY};
-    placeCol([6,7,8], xR, pad, heroTop);
+    placeCol([3,2,1], xL, colTop, heroTop);
+    out[4]={x:W*0.34, y:topY};
+    out[5]={x:W*0.66, y:topY};
+    placeCol([6,7,8], xR, colTop, heroTop);
   }
-  for(i=1;i<n;i++) if(!out[i]) out[i]={x:W/2, y:topY};
+  for(i=1;i<n;i++){
+    if(!out[i]) out[i]={x:W/2, y:topY};
+    out[i].x=Math.min(Math.max(out[i].x, sizes[i].w/2+2), W-sizes[i].w/2-2);
+    out[i].y=Math.min(Math.max(out[i].y, sizes[i].h/2+2), H-sizes[i].h/2-2);
+  }
   return out;
+}
+function bannerMoney(cents){ return E.chipText(cents); }
+function compactHand(score){
+  var spoken=E.spokenHand(score, [])||'';
+  spoken=spoken.replace(/^a |^an /,'').replace(/, /g, ', ');
+  spoken=spoken.replace(/\b(two|three|four|five|six|seven|eight|nine|ten|jack|queen|king|ace)\b/g, function(w){
+    return {two:'2',three:'3',four:'4',five:'5',six:'6',seven:'7',eight:'8',nine:'9',ten:'10',jack:'J',queen:'Q',king:'K',ace:'A'}[w]||w;
+  });
+  spoken=spoken.replace(/ high$/, '-high');
+  return spoken.charAt(0).toUpperCase()+spoken.slice(1);
+}
+function bannerText(st){
+  var res=st&&st.result;
+  if(!res) return 'Hand complete';
+  if(res.type!=='showdown'){
+    var wi=res.winners&&res.winners[0];
+    var w=wi!=null?st.players[wi]:null;
+    if(!w) return 'Hand complete';
+    return w.name+' wins '+bannerMoney(res.pot||0);
+  }
+  var pots=res.pots||[], hands=res.hands||{}, parts=[], handBits=[], pi, pt, ws, names, label;
+  for(pi=0;pi<pots.length;pi++){
+    pt=pots[pi]; ws=pt.winners||[]; if(!ws.length) continue;
+    names=ws.map(function(i){ return st.players[i].name; });
+    label=pots.length>1?(String(pt.label||'pot').toLowerCase().indexOf('side')===0?'side':'main'):'';
+    if(ws.length>1) parts.push('Split'+(label?' '+label:'')+' '+bannerMoney(pt.amount));
+    else parts.push(names[0]+(label?' '+label:' wins')+' '+bannerMoney(pt.amount));
+    if(hands[ws[0]]) handBits.push(compactHand(hands[ws[0]].score));
+  }
+  if(!parts.length) return E.winSentence(st)||'Hand complete';
+  var uniq=[], hi;
+  for(hi=0;hi<handBits.length;hi++) if(uniq.indexOf(handBits[hi])<0) uniq.push(handBits[hi]);
+  return parts.join(' · ')+(uniq.length?' · '+uniq.join(' · '):'');
 }
 function ios(){
   return /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform==='MacIntel' && navigator.maxTouchPoints>1);
@@ -278,7 +341,7 @@ function renderTable(){
   var html='';
   order.forEach(function(p){
     var isHero=p.name==='Max';
-    var faceUp=p.inHand&&!p.folded&&p.hole&&p.hole.length===2&&(showCards||(!holding&&p.shown));
+    var faceUp=p.inHand&&!p.folded&&p.hole&&p.hole.length===2&&(showCards||(!holding&&p.shown)||(isHero&&st.phase==='done'));
     var win=winners.indexOf(p.i)>=0&&st.phase==='done';
     var verb=actionVerb(p.last);
     var cls='seat'+(isHero?' hero':'')+(p.inHand&&p.folded?' folded':'')+(st.phase==='betting'&&st.toAct===p.i?' active':'')+(win?' winner':'');
@@ -286,7 +349,7 @@ function renderTable(){
     var bb=E.bbText(p.stack, st.bbAmt);
     var inner='';
     if(isHero){
-      var hc=p.hole&&p.hole.length?p.hole.map(function(c){ return cardHTML(c, (p.folded?'dim':'')+(win?' win':'')); }).join(''):'';
+      var hc=(!p.folded&&p.hole&&p.hole.length)?p.hole.map(function(c){ return cardHTML(c, win?' win':''); }).join(''):'';
       var hn=p.inHand&&p.folded?'Folded':heroLabel(p.hole, st.board);
       inner='<div class="hole hero-cards">'+hc+'</div><div class="hero-col"><div class="plate">'+
         '<div class="hero-hand">'+esc(hn)+'</div><div class="nm">Max</div>'+
@@ -317,7 +380,7 @@ function renderTable(){
   });
   var pot=$('potBox');
   if(st.phase==='done'&&st.result&&showResult){
-    var sent=E.winSentence(st);
+    var sent=bannerText(st);
     pot.className=(st.result.type==='showdown'?'result':'result noshow')+(S.celebrate?' big':'');
     pot.textContent=sent||'Hand complete';
   } else {
@@ -335,6 +398,7 @@ function layoutSeats(st, order){
   var wrap=$('tableWrap'); if(!wrap) return;
   var TW=wrap.clientWidth, TH=wrap.clientHeight;
   if(TH<430||TW<370) wrap.classList.add('tight');
+  if(TH<360 && !wrap.classList.contains('showdown')) wrap.classList.add('tight');
   if(!TW||!TH){
     if(!layoutSeats.pending){
       layoutSeats.pending=true;
@@ -345,7 +409,7 @@ function layoutSeats(st, order){
   var seats=Array.prototype.slice.call(wrap.querySelectorAll('.seat'));
   var n=order.length;
   if(!n||seats.length!==n) return;
-  var sizes=seats.map(function(el){ return {w:el.offsetWidth, h:el.offsetHeight}; });
+  var sizes=seats.map(seatSize);
   var centers=seatCenters(n, TW, TH, sizes);
   if(!wrap.classList.contains('tight') && !layoutSeats.retry){
     var need=false, a, b;
@@ -354,6 +418,8 @@ function layoutSeats(st, order){
     }
     if(need){ wrap.classList.add('tight'); layoutSeats.retry=true; try{ renderTable(); } finally { layoutSeats.retry=false; } return; }
   }
+  var feltEl=$('felt');
+  if(feltEl){ feltEl.style.left=''; feltEl.style.right=''; feltEl.style.top=''; feltEl.style.bottom=''; }
   var felt=feltEllipse(wrap);
   seats.forEach(function(el, k){
     var w=sizes[k].w, h=sizes[k].h, c=centers[k], x=c.x, y=c.y, guard=0;
@@ -423,6 +489,8 @@ function layoutSeats(st, order){
     });
     if(!clash) break;
   }
+  shrinkFeltOffSeats(wrap, centers, sizes);
+  felt=feltEllipse(wrap);
   var pot=$('potBox'), board=$('board');
   var topB=0, botT=TH;
   centers.forEach(function(c, k){
@@ -431,19 +499,96 @@ function layoutSeats(st, order){
     if(r.b>TH*0.66) botT=Math.min(botT, r.t);
   });
   if(botT<=topB+40){ topB=felt.cy-felt.ry*0.35; botT=felt.cy+felt.ry*0.45; }
-  var bh=board.offsetHeight||48, ph=68;
+  var bh=board.offsetHeight||48, ph=Math.max(36, pot.offsetHeight||40);
   var cy=Math.round((topB+botT)/2 - 8);
   board.style.left=(TW/2)+'px'; board.style.top=cy+'px';
   pot.style.left=(TW/2)+'px';
   pot.style.top=Math.round(cy+bh/2+8+ph/2)+'px';
+  if(centers[0] && sizes[0]){
+    var heroTopEdge=centers[0].y-sizes[0].h/2;
+    var potBottom=(parseFloat(pot.style.top)||0)+ph/2;
+    if(potBottom>heroTopEdge-6){
+      pot.style.top=Math.round(heroTopEdge-6-ph/2)+'px';
+      var boardBottom=(parseFloat(board.style.top)||0)+bh/2;
+      if(boardBottom>(parseFloat(pot.style.top)||0)-ph/2-4){
+        board.style.top=Math.round((parseFloat(pot.style.top)||0)-ph/2-4-bh/2)+'px';
+      }
+    }
+  }
+  ph=Math.max(ph, pot.offsetHeight||ph);
+  var potGuard=0;
+  while(potGuard++<12){
+    var potHit=false, pk;
+    var trial=rectOf(TW/2, parseFloat(pot.style.top)||TH/2, Math.max(pot.offsetWidth||70, 118)+8, ph+6);
+    for(pk=0;pk<n;pk++){
+      if(hits(trial, rectOf(centers[pk].x, centers[pk].y, sizes[pk].w, sizes[pk].h), 3)){ potHit=true; break; }
+    }
+    if(!potHit) break;
+    pot.style.top=Math.round((parseFloat(pot.style.top)||TH/2)-6)+'px';
+  }
+  board.style.top=Math.round((parseFloat(pot.style.top)||TH/2)-ph/2-6-bh/2)+'px';
+  var topSeatB=0;
+  centers.forEach(function(c, k){
+    if(k===0) return;
+    var r=rectOf(c.x, c.y, sizes[k].w, sizes[k].h);
+    if(r.t<TH*0.34) topSeatB=Math.max(topSeatB, r.b);
+  });
+  if((parseFloat(board.style.top)||0)-bh/2 < topSeatB+4){
+    board.style.top=Math.round(topSeatB+4+bh/2)+'px';
+  }
+  if((parseFloat(pot.style.top)||0)-ph/2 < (parseFloat(board.style.top)||0)+bh/2+4){
+    pot.style.top=Math.round((parseFloat(board.style.top)||0)+bh/2+4+ph/2)+'px';
+  }
+  var slide=0;
+  while(slide++<8){
+    var boardHit=false, bk;
+    var boardNow=rectOf(TW/2, parseFloat(board.style.top)||TH/2, (board.offsetWidth||160)+4, (board.offsetHeight||48)+4);
+    for(bk=1;bk<n;bk++){
+      if(hits(boardNow, rectOf(centers[bk].x, centers[bk].y, sizes[bk].w, sizes[bk].h), 2)){ boardHit=true; break; }
+    }
+    if(!boardHit) break;
+    board.style.top=Math.round((parseFloat(board.style.top)||0)+4)+'px';
+    pot.style.top=Math.round(Math.max(parseFloat(pot.style.top)||0, (parseFloat(board.style.top)||0)+bh/2+4+ph/2))+'px';
+  }
+  if(centers[0] && sizes[0] && (parseFloat(pot.style.top)||0)+ph/2>centers[0].y-sizes[0].h/2-4){
+    pot.style.top=Math.round(centers[0].y-sizes[0].h/2-4-ph/2)+'px';
+  }
+  if((window.innerHeight||TH)<700 && (parseFloat(board.style.top)||0)<TH*0.46){
+    board.style.top=Math.round(TH*0.46)+'px';
+    pot.style.top=Math.round(Math.max(parseFloat(pot.style.top)||0, TH*0.46+bh/2+4+ph/2))+'px';
+    if(centers[0] && (parseFloat(pot.style.top)||0)+ph/2>centers[0].y-sizes[0].h/2-4){
+      pot.style.top=Math.round(centers[0].y-sizes[0].h/2-4-ph/2)+'px';
+    }
+  }
+  if(centers[0] && sizes[0]){
+    var heroLimit=centers[0].y-sizes[0].h/2-6;
+    if((parseFloat(pot.style.top)||0)+ph/2>heroLimit){
+      pot.style.top=Math.round(heroLimit-ph/2)+'px';
+      if((parseFloat(board.style.top)||0)+bh/2>(parseFloat(pot.style.top)||0)-ph/2-4){
+        board.style.top=Math.round((parseFloat(pot.style.top)||0)-ph/2-4-bh/2)+'px';
+      }
+    }
+  }
   var potR=rectOf(TW/2, parseFloat(pot.style.top)||TH/2, Math.max(pot.offsetWidth||70, 118)+8, ph+6);
   var boardR=rectOf(TW/2, parseFloat(board.style.top)||TH/2, (board.offsetWidth||160)+6, (board.offsetHeight||48)+6);
   seats.forEach(function(el, k){
+    centers[k].x=Math.min(Math.max(centers[k].x, sizes[k].w/2+2), TW-sizes[k].w/2-2);
+    centers[k].y=Math.min(Math.max(centers[k].y, sizes[k].h/2+2), TH-sizes[k].h/2-2);
+    el.style.left=(centers[k].x-sizes[k].w/2)+'px';
+    el.style.top=(centers[k].y-sizes[k].h/2)+'px';
+  });
+  seats.forEach(function(el, k){
     if(k===0) return;
     var guard=0, sr;
-    while(guard++<10){
+    while(guard++<18){
       sr=rectOf(centers[k].x, centers[k].y, sizes[k].w, sizes[k].h);
-      if(!hits(sr, boardR, 3) && !hits(sr, potR, 3)) break;
+      if(!hits(sr, boardR, 4) && !hits(sr, potR, 4)) break;
+      if(hits(sr, potR, 4) && Math.abs(centers[k].x-TW/2)<sizes[k].w){
+        centers[k].y+= centers[k].y< (parseFloat(pot.style.top)||TH/2) ? -6 : 6;
+        centers[k].y=Math.min(Math.max(centers[k].y, sizes[k].h/2+4), TH-sizes[k].h/2-4);
+        el.style.top=(centers[k].y-sizes[k].h/2)+'px';
+        continue;
+      }
       var away=centers[k].x<TW/2?-4:4;
       centers[k].x=Math.min(Math.max(centers[k].x+away, sizes[k].w/2+10), TW-sizes[k].w/2-10);
       if(hits(rectOf(centers[k].x, centers[k].y, sizes[k].w, sizes[k].h), boardR, 3) || hits(rectOf(centers[k].x, centers[k].y, sizes[k].w, sizes[k].h), potR, 3)){
@@ -478,6 +623,15 @@ function layoutSeats(st, order){
       el.style.top=(centers[k].y-sizes[k].h/2)+'px';
     });
     if(!again) break;
+  }
+  if(TH<360 || (window.innerHeight||TH)<700){
+    seats.forEach(function(el, k){
+      if(k===0) return;
+      if(centers[k].x>TW*0.28 && centers[k].x<TW*0.72 && centers[k].y>sizes[k].h+8){
+        centers[k].x=centers[k].x<TW/2 ? sizes[k].w/2+4 : TW-sizes[k].w/2-4;
+        el.style.left=(centers[k].x-sizes[k].w/2)+'px';
+      }
+    });
   }
   var placed=[potR, boardR];
   seats.forEach(function(el, k){
@@ -648,14 +802,10 @@ function runTableAnims(st, order, centers){
   });
   var key=[now.hand, now.phase, now.board, now.button, now.street, now.shown?1:0, JSON.stringify(now.bets), JSON.stringify(now.stacks), JSON.stringify(now.folded)].join('|');
   if(key===animKey){
-    if(fx && fx.querySelector('.anim-deal')){
-      Array.prototype.forEach.call(wrap.querySelectorAll('.seat .hole .card'), function(card){ card.classList.add('anim-deal'); });
-    }
-    if(fx && fx.querySelector('.anim-flip')){
-      Array.prototype.forEach.call(wrap.querySelectorAll('#board .card, .hole.shown .card'), function(card){ card.classList.add('anim-flip'); });
-    }
-    if(fx && fx.querySelector('.anim-bet')){
-      Array.prototype.forEach.call(wrap.querySelectorAll('.chip[data-seat]'), function(chip){ chip.classList.add('anim-bet'); });
+    if(fx && fx.childNodes.length){
+      Array.prototype.forEach.call(wrap.querySelectorAll('.seat .hole .card, #board .card, .chip[data-seat], .dbtn, #potBox'), function(el){
+        el.classList.add('anim-hold');
+      });
     }
     return;
   }
@@ -796,15 +946,35 @@ function finishAnimsSoft(){
   snapStacks();
 }
 function countStack(el, from, to){
-  var start=Date.now(), dur=220;
-  function tick(){
+  var start=0, dur=220;
+  function ease(t){ return 1-Math.pow(1-t, 3); }
+  function tick(now){
+    if(!start) start=now;
     if(skipAnims){ el.textContent=money(to); return; }
-    var t=Math.min(1, (Date.now()-start)/dur);
-    var stepped=Math.round((from+(to-from)*t)/100)*100;
+    var t=Math.min(1, (now-start)/dur);
+    var stepped=Math.round((from+(to-from)*ease(t))/100)*100;
     el.textContent=money(stepped);
-    if(t<1) animTimers.push(setTimeout(tick, 32));
+    if(t<1) requestAnimationFrame(tick);
   }
-  tick();
+  requestAnimationFrame(tick);
+}
+function shrinkFeltOffSeats(wrap, centers, sizes){
+  var feltEl=$('felt');
+  if(!feltEl||!wrap) return;
+  var guard=0, hit, i, felt, box;
+  while(guard++<18){
+    felt=feltEllipse(wrap);
+    hit=false;
+    for(i=0;i<centers.length;i++){
+      box=sizes[i];
+      if(seatHitsFelt(centers[i].x, centers[i].y, box.w, box.h, felt)){ hit=true; break; }
+    }
+    if(!hit) return;
+    feltEl.style.left=(36+guard)+'%';
+    feltEl.style.right=(36+guard)+'%';
+    feltEl.style.top=(32+guard)+'%';
+    feltEl.style.bottom=(40+guard)+'%';
+  }
 }
 function feltEllipse(wrap){
   var f=$('felt');
@@ -847,10 +1017,14 @@ function renderTicker(){
   }
   var tick=$('ticker');
   tick.innerHTML=lines.map(function(l){ return '<div>'+esc(l)+'</div>'; }).join('');
-  tick.scrollTop=tick.scrollHeight;
+  var lineEl=tick.firstElementChild;
+  var line=lineEl?Math.round(lineEl.getBoundingClientRect().height)||18:18;
+  var max=Math.max(0, tick.scrollHeight-tick.clientHeight);
+  tick.scrollTop=Math.floor(max/line)*line;
 }
 function renderControls(){
   var box=$('controls'), prompt=$('prompt');
+  if(box) box.classList.remove('idle');
   flash('');
   if(S.status==='hero'){
     var w=G.widget(S.table);
@@ -898,13 +1072,15 @@ function renderControls(){
       box.innerHTML='';
       return;
     }
-    prompt.textContent=S.lastSentence||'Hand complete.';
+    prompt.textContent=bannerText(S.table)||S.lastSentence||'Hand complete.';
+    box.classList.add('idle');
     box.innerHTML='<button type="button" class="abtn next" id="btnContinue">Continue</button>';
     $('btnContinue').onclick=dismissHold;
     return;
   }
   if(S.status==='next'){
-    prompt.textContent=S.lastSentence||'Hand complete.';
+    prompt.textContent=bannerText(S.table)||S.lastSentence||'Hand complete.';
+    box.classList.add('idle');
     box.innerHTML='<button type="button" class="abtn next" id="btnNext">Next hand</button>';
     $('btnNext').onclick=goNext;
     return;

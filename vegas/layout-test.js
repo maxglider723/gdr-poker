@@ -132,7 +132,43 @@ async function runViewport(browser, base, width, height){
         hand:(document.getElementById('meta')||{}).innerText||''
       };
     });
-    if(st.result || st.next || st.cont) sawResult=true;
+    if(st.result || st.next || st.cont){
+      sawResult=true;
+      var clash=await page.evaluate(function(){
+        function box(el){
+          var r=el.getBoundingClientRect(), i, c, u={l:r.left,t:r.top,r:r.right,b:r.bottom};
+          for(i=0;i<el.children.length;i++){
+            c=el.children[i].getBoundingClientRect();
+            if(!c.width&&!c.height) continue;
+            u.l=Math.min(u.l,c.left); u.t=Math.min(u.t,c.top); u.r=Math.max(u.r,c.right); u.b=Math.max(u.b,c.bottom);
+          }
+          return u;
+        }
+        function hit(a,b){ return a.l<b.r-1 && b.l<a.r-1 && a.t<b.b-1 && b.t<a.b-1; }
+        var seats=[].slice.call(document.querySelectorAll('#tableWrap .seat'));
+        var boxes=seats.map(box), i, j;
+        for(i=0;i<boxes.length;i++) for(j=i+1;j<boxes.length;j++) if(hit(boxes[i], boxes[j])) return 'seat overlap';
+        var pot=document.getElementById('potBox');
+        var hero=document.querySelector('#tableWrap .seat.hero');
+        if(pot && hero && hit(pot.getBoundingClientRect(), box(hero))) return 'banner overlaps hero';
+        if(pot && pot.scrollHeight>pot.clientHeight+2) return 'banner clipped';
+        var tick=document.getElementById('ticker');
+        if(tick && tick.firstElementChild){
+          var tr=tick.getBoundingClientRect(), lr=tick.firstElementChild.getBoundingClientRect();
+          if(tick.scrollTop<1 && lr.top<tr.top-1) return 'log clipped';
+        }
+        var meta=document.getElementById('meta');
+        var header=document.querySelector('#play header');
+        var topbar=document.getElementById('iosTop');
+        if(header && topbar && header.getBoundingClientRect().top < topbar.getBoundingClientRect().bottom-1) return 'header under top bar';
+        if(meta){
+          var sub=meta.querySelector('.sub');
+          if(sub && getComputedStyle(sub).color!=='rgb(255, 255, 255)') return 'header stats not white';
+        }
+        return '';
+      });
+      if(clash) problem=width+' '+clash;
+    }
     if(sawResult && (st.next || st.cont || st.result) && guard>8) break;
     if(!st.cont && !st.next) await step(page);
     else if(st.cont && !sawResult) await step(page);
