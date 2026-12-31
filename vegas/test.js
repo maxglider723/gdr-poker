@@ -300,18 +300,32 @@ var session=fs.readFileSync(path.join(__dirname, '..', 'session.json'), 'utf8');
 check(session.indexOf('next_session')>=0, 'shared counter file untouched in content shape');
 var sw=fs.readFileSync(path.join(__dirname, '..', 'sw.js'), 'utf8');
 check(sw.indexOf('vegas')>=0, 'service worker knows vegas');
-check(sw.indexOf('gdr-shell-v10')>=0, 'service worker cache version was bumped');
+check(sw.indexOf('gdr-shell-v11')>=0, 'service worker cache version was bumped');
 var vegasHtml=fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
+var vegasUi=fs.readFileSync(path.join(__dirname, 'ui.js'), 'utf8');
 check(vegasHtml.indexOf('radial-gradient(1200px 500px at 50% -10%')<0, 'top page gradient is gone');
 check(vegasHtml.indexOf('apple-mobile-web-app-status-bar-style" content="black"')>=0, 'status bar is opaque black');
 check(vegasHtml.indexOf('background:#120814')>=0, 'page background is a flat color');
 check(vegasHtml.indexOf('#board{')>=0 && vegasHtml.indexOf('z-index:8')>=0, 'board cards stack above chips');
+check(vegasHtml.indexOf('backdrop-filter')<0 && vegasHtml.indexOf('filter:blur')<0 && vegasHtml.indexOf('filter: blur')<0, 'no backdrop or blur filters');
+check(vegasHtml.indexOf('0 0 18px #ff4fd8')<0 && vegasHtml.indexOf('0 0 10px #ff4fd888')<0 && vegasHtml.indexOf('0 0 8px var(--neon)')<0, 'neon sign no longer casts a wide glow');
+check(vegasHtml.indexOf('100dvh')>=0 && vegasHtml.indexOf('overscroll-behavior:none')>=0, 'play shell is a locked dvh viewport');
+check(vegasHtml.indexOf('#fx{')>=0 && vegasHtml.indexOf('id="fx"')>=0, 'animations run in an overlay layer');
+check(vegasHtml.indexOf('#controls{')>=0 && vegasHtml.indexOf('height:336px')>=0, 'action controls keep a fixed height');
+check(vegasHtml.indexOf('#ticker{')>=0 && vegasHtml.indexOf('height:48px')>=0, 'table talk log keeps a fixed height');
+check(vegasUi.indexOf('preventScroll:true')>=0, 'focus calls do not scroll the page');
+check(vegasUi.indexOf('scrollIntoView')<0, 'play UI does not call scrollIntoView');
 check(sw.indexOf("cache:'no-cache'")>=0, 'app code is revalidated with the network');
 var tour=fs.readFileSync(path.join(__dirname, '..', 'tournament', 'index.html'), 'utf8');
 check(tour.indexOf('href="../vegas/"')>=0, 'tournament links to vegas');
 
 if(fail){
   console.error(fail+' check(s) failed');
+  process.exit(1);
+}
+var layout=require('child_process').spawnSync(process.execPath, [path.join(__dirname, 'layout-test.js')], {stdio:'inherit'});
+if(layout.status){
+  console.error('FAIL: layout stability test');
   process.exit(1);
 }
 console.log('All vegas checks passed.');
