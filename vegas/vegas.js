@@ -765,7 +765,7 @@ function widget(st){
       if(potTo<L.maxTo&&potTo>=L.minTo) add(potTo, verb+money(potTo)+' (pot)', 'pot');
     }
     function dropFiller(){
-      var order=L.toCall>0?['threeq','third','half','open']:['open','threeq','third','half'];
+      var order=L.toCall>0?['pot','open','threeq','third','half']:['open','pot','threeq','third','half'];
       for(var k=0;k<order.length;k++){
         var idx=-1, j;
         for(j=0;j<opts.length;j++) if(opts[j].kind===order[k]){ idx=j; break; }

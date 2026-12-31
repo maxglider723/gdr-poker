@@ -81,6 +81,8 @@ async function step(page){
     var buttons=[].slice.call(document.querySelectorAll('#controls [data-act]'));
     var call=buttons.filter(function(b){ var a=b.getAttribute('data-act'); return (a==='call'||a==='check') && !b.disabled; })[0];
     if(call){ call.click(); return 'call'; }
+    var any=buttons.filter(function(b){ return !b.disabled; })[0];
+    if(any){ any.click(); return 'act'; }
     return 'wait';
   });
 }
@@ -111,7 +113,8 @@ function overlapScript(){
     }
     Array.prototype.forEach.call(wrap.querySelectorAll('.seat'), function(seat, i){
       add(seat.querySelector('.plate'), 'panel '+i);
-      add(seat.querySelector('.hole'), 'cards '+i);
+      var hole=seat.querySelector('.hole');
+      if(hole && !(seat.querySelector('.plate') && seat.querySelector('.plate').contains(hole))) add(hole, 'cards '+i);
       var tag=seat.querySelector('.tag');
       if(tag && tag.textContent.trim()) add(tag, 'tag '+i);
       if(clipped(seat.querySelector('.plate')||seat, box)) return;
@@ -207,7 +210,7 @@ function overlapScript(){
     var seats=[].map.call(wrap.querySelectorAll('.seat'), function(el){
       var plate=el.querySelector('.plate')||el;
       var r=plate.getBoundingClientRect();
-      return {pos:(el.querySelector('.pos')||{}).textContent.trim(), x:r.left+r.width/2, y:r.top+r.height/2};
+      return {pos:(el.getAttribute('data-pos')||(el.querySelector('.pos')||{}).textContent||'').trim(), x:r.left+r.width/2, y:r.top+r.height/2};
     });
     var labels=seats.map(function(s){ return s.pos; }).filter(Boolean);
     var seen={};
@@ -285,8 +288,8 @@ async function runViewport(browser, base, width, height, seats){
     prompt:rect(first.prompt)
   };
   var startHand=await page.evaluate(function(){ return (document.getElementById('meta')||{}).innerText||''; });
-  var sawResult=false, guard=0, problem='';
-  while(guard++<80){
+  var sawResult=false, sawShowdown=false, guard=0, problem='';
+  while(guard++<160){
     await new Promise(function(r){ setTimeout(r, 70); });
     await page.evaluate(function(){
       return new Promise(function(resolve){
@@ -299,6 +302,11 @@ async function runViewport(browser, base, width, height, seats){
         })();
       });
     });
+    var playHidden=await page.evaluate(function(){
+      var play=document.getElementById('play');
+      return !play || play.classList.contains('hidden');
+    });
+    if(playHidden){ problem=width+' play hidden before result'; break; }
     var now=await sample(page);
     var showingResult=await page.evaluate(function(){
       var pot=document.getElementById('potBox');
@@ -306,9 +314,9 @@ async function runViewport(browser, base, width, height, seats){
       return !!(document.getElementById('btnContinue') || document.getElementById('btnNext') || (controls && controls.classList.contains('idle')) || (pot && pot.classList.contains('result')));
     });
     problem=same(locked.header, rect(now.header), width+' header');
+    problem=problem || same(locked.table, rect(now.table), width+' table');
     if(!showingResult){
       problem=problem
-        || same(locked.table, rect(now.table), width+' table')
         || same(locked.controls, rect(now.controls), width+' controls')
         || same(locked.ticker, rect(now.ticker), width+' ticker')
         || same(locked.prompt, rect(now.prompt), width+' prompt');
@@ -320,6 +328,71 @@ async function runViewport(browser, base, width, height, seats){
     if(problem) break;
     var clashNow=await page.evaluate(overlapScript());
     if(clashNow){ problem=width+'x'+height+' '+seats+' '+clashNow; break; }
+    var clipNow=await page.evaluate(function(){
+      var controls=document.getElementById('controls');
+      var ticker=document.getElementById('ticker');
+      var prompt=document.getElementById('prompt');
+      if(!controls || controls.classList.contains('idle')) return '';
+      var cr=controls.getBoundingClientRect();
+      function hit(a, b){ return a.left<b.right-0.5 && b.left<a.right-0.5 && a.top<b.bottom-0.5 && b.top<a.bottom-0.5; }
+      if(ticker && hit(cr, ticker.getBoundingClientRect())) return 'action panel intersects log';
+      if(prompt && hit(cr, prompt.getBoundingClientRect())) return 'action panel intersects status line';
+      var nodes=controls.querySelectorAll('button, input'), i, r;
+      for(i=0;i<nodes.length;i++){
+        r=nodes[i].getBoundingClientRect();
+        if(r.width<1 || r.height<1) continue;
+        if(r.top<cr.top-1 || r.bottom>cr.bottom+1) return 'button clipped by action panel';
+        if(r.bottom>window.innerHeight+1 || r.top<0) return 'button clipped by viewport';
+        if(r.height<44) return 'tap target '+Math.round(r.height);
+      }
+      if(cr.bottom>window.innerHeight+1) return 'action panel clipped by viewport';
+      var sizeBtns=[].slice.call(controls.querySelectorAll('.acts.three .abtn'));
+      if(sizeBtns.length===3){
+        var tops=sizeBtns.map(function(b){ return Math.round(b.getBoundingClientRect().top); });
+        if(Math.max.apply(null, tops)-Math.min.apply(null, tops)>2) return 'size buttons not on one row';
+      }
+      return '';
+    });
+    if(clipNow){ problem=width+'x'+height+' '+clipNow; break; }
+    var logNow=await page.evaluate(function(){
+      var tick=document.getElementById('ticker');
+      if(!tick) return 'log missing';
+      var tr=tick.getBoundingClientRect();
+      var lines=[].slice.call(tick.children);
+      var i, r, shown=0;
+      if(/\$\d[\d,]*\.\d{2}/.test(tick.textContent||'')) return 'log shows cents';
+      for(i=0;i<lines.length;i++){
+        r=lines[i].getBoundingClientRect();
+        if(r.height<1) continue;
+        if(r.bottom<=tr.top+1 || r.top>=tr.bottom-1) continue;
+        shown++;
+        if(r.top<tr.top+2 || r.bottom>tr.bottom-2) return 'log line clipped';
+      }
+      if(shown<1) return 'log empty';
+      if(tr.height<32) return 'log too short '+Math.round(tr.height);
+      return '';
+    });
+    if(logNow){ problem=width+'x'+height+' '+logNow; break; }
+    var showNow=await page.evaluate(function(){
+      var wrap=document.getElementById('tableWrap');
+      if(!wrap || !wrap.classList.contains('showdown')) return '';
+      var seats=wrap.querySelectorAll('.seat:not(.hero)');
+      var i, plate, cards, pr, cr, c;
+      for(i=0;i<seats.length;i++){
+        plate=seats[i].querySelector('.plate');
+        cards=seats[i].querySelectorAll('.hole.shown .card');
+        if(!cards.length) continue;
+        if(!plate || !plate.classList.contains('show')) return 'showdown cards outside plate';
+        pr=plate.getBoundingClientRect();
+        for(c=0;c<cards.length;c++){
+          cr=cards[c].getBoundingClientRect();
+          if(cr.width<24) return 'showdown card '+Math.round(cr.width);
+          if(cr.left<pr.left-0.5 || cr.right>pr.right+0.5 || cr.top<pr.top-0.5 || cr.bottom>pr.bottom+0.5) return 'showdown card leaves plate';
+        }
+      }
+      return '';
+    });
+    if(showNow){ problem=width+'x'+height+' '+showNow; break; }
     var st=await page.evaluate(function(){
       var pot=document.getElementById('potBox');
       return {
@@ -331,15 +404,20 @@ async function runViewport(browser, base, width, height, seats){
     });
     if(st.result || st.next || st.cont){
       sawResult=true;
+      var revealed=await page.evaluate(function(){
+        return document.querySelectorAll('#tableWrap .seat:not(.hero) .plate.show .hole.shown .card').length;
+      });
+      if(revealed>=2) sawShowdown=true;
       var clash=await page.evaluate(function(){
         function box(el){
-          var r=el.getBoundingClientRect(), i, c, u={l:r.left,t:r.top,r:r.right,b:r.bottom};
+          var r=el.getBoundingClientRect(), i, c, u=null;
           for(i=0;i<el.children.length;i++){
             c=el.children[i].getBoundingClientRect();
-            if(!c.width&&!c.height) continue;
-            u.l=Math.min(u.l,c.left); u.t=Math.min(u.t,c.top); u.r=Math.max(u.r,c.right); u.b=Math.max(u.b,c.bottom);
+            if(c.width<1||c.height<1) continue;
+            if(!u) u={l:c.left,t:c.top,r:c.right,b:c.bottom};
+            else { u.l=Math.min(u.l,c.left); u.t=Math.min(u.t,c.top); u.r=Math.max(u.r,c.right); u.b=Math.max(u.b,c.bottom); }
           }
-          return u;
+          return u||{l:r.left,t:r.top,r:r.right,b:r.bottom};
         }
         function hit(a,b){ return a.l<b.r-1 && b.l<a.r-1 && a.t<b.b-1 && b.t<a.b-1; }
         var seats=[].slice.call(document.querySelectorAll('#tableWrap .seat'));
@@ -371,13 +449,13 @@ async function runViewport(browser, base, width, height, seats){
       });
       if(clash) problem=width+' '+clash;
     }
-    if(sawResult && (st.next || st.cont || st.result) && guard>8) break;
+    if(sawShowdown && (st.next || st.cont || st.result)) break;
     if(!st.cont && !st.next) await step(page);
-    else if(st.cont && !sawResult) await step(page);
+    else if(st.cont || st.next) await step(page);
   }
   var cls=await page.evaluate(function(){ return window.__betCls!=null?window.__betCls:(window.__cls||0); });
   await page.close();
-  return {problem:problem, cls:cls, sawResult:sawResult, startHand:startHand, locked:locked};
+  return {problem:problem, cls:cls, sawResult:sawResult, sawShowdown:sawShowdown, startHand:startHand, locked:locked};
 }
 
 async function main(){
@@ -392,11 +470,12 @@ async function main(){
   var browser=await puppeteer.launch({executablePath:chrome, headless:'new', args:['--no-sandbox','--disable-gpu']});
   var fail=0;
   try{
-    var views=[[390,844,9],[375,667,9],[390,844,10],[375,667,10]];
+    var views=[[390,844,9],[375,667,9],[390,664,9],[390,844,10],[375,667,10],[390,664,10]];
     for(var i=0;i<views.length;i++){
       var out=await runViewport(browser, 'http://127.0.0.1:'+hosted.port, views[i][0], views[i][1], views[i][2]);
       if(out.problem){ fail++; console.error('FAIL: '+out.problem); }
       if(!out.sawResult){ fail++; console.error('FAIL: '+views[i][0]+' '+views[i][2]+' hand never reached a result'); }
+      if(!out.sawShowdown){ fail++; console.error('FAIL: '+views[i][0]+'x'+views[i][1]+' '+views[i][2]+' never reached a showdown'); }
       if(out.cls>0.01){ fail++; console.error('FAIL: '+views[i][0]+' CLS '+out.cls); }
       else console.log(views[i][0]+'x'+views[i][1]+' '+views[i][2]+'-handed CLS '+out.cls.toFixed(4)+' frame locked');
     }
