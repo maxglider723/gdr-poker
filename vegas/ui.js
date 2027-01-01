@@ -459,8 +459,9 @@ function renderTable(){
     var bb=E.bbText(p.stack, st.bbAmt);
     var inner='';
     if(isHero){
-      var hc=(!p.folded&&p.hole&&p.hole.length)?p.hole.map(function(c){ return cardHTML(c, win?' win':''); }).join(''):'';
-      var hn=p.inHand&&p.folded?'Folded':heroLabel(p.hole, st.board);
+      var heroFolded=!!(p.inHand&&p.folded&&p.hole&&p.hole.length);
+      var hc=(p.hole&&p.hole.length)?p.hole.map(function(c){ return cardHTML(c, (!heroFolded&&win)?' win':''); }).join(''):'';
+      var hn=heroFolded?'Folded':heroLabel(p.hole, st.board);
       inner='<div class="hole hero-cards">'+hc+'</div><div class="hero-col"><div class="plate">'+
         '<div class="hero-hand">'+esc(hn)+'</div><div class="nm">Max</div>'+
         '<div class="meta"><span class="pos">'+esc(pos)+'</span><span class="stk">'+stackHTML(p.stack, bb)+'</span></div></div>'+
@@ -3300,6 +3301,12 @@ function renderControls(){
   var box=$('controls'), prompt=$('prompt');
   if(box) box.classList.remove('idle');
   flash('');
+  if(S.status==='watch'){
+    prompt.textContent='You folded. Watching the rest of the hand.';
+    box.innerHTML='<div class="acts one"><button type="button" class="abtn" id="btnSkipWatch">Skip to end</button></div>';
+    $('btnSkipWatch').onclick=skipWatch;
+    return;
+  }
   if(S.status==='hero'){
     var w=G.widget(S.table);
     if(!w){ box.innerHTML=''; prompt.textContent=''; return; }
@@ -3501,10 +3508,25 @@ function renderEnd(){
   };
   $('btnVegasHome').onclick=function(ev){ ev.preventDefault(); goVegasHome(); };
 }
+function vegasSetupUrl(){
+  var path=location.pathname||'/';
+  var at=path.indexOf('/vegas');
+  if(at>=0) return path.slice(0, at)+'/vegas/';
+  return path.replace(/\/[^/]*$/, '/')+'vegas/';
+}
+function sessionFinished(){
+  if(!S) return false;
+  if(S.complete || S.status==='complete') return true;
+  if(S.history && S.handLimit && S.history.length>=S.handLimit && S.status!=='hero' && S.status!=='rebuy') return true;
+  return false;
+}
 function goVegasHome(){
   clearSave();
   S=null; rng=null;
-  location.href='./';
+  location.replace(vegasSetupUrl());
+}
+function leaveVegasTable(){
+  location.replace(vegasSetupUrl());
 }
 function clearHoldTimers(){
   if(holdTimer){ clearTimeout(holdTimer); holdTimer=null; }
@@ -3573,6 +3595,27 @@ function render(){
   if(S.status==='rebuy') return renderRebuy();
   if(S.status==='complete'||S.complete) return renderEnd();
   renderPlay();
+  if(S.status==='watch') armWatch();
+}
+var watchTimer=null;
+function clearWatch(){
+  if(watchTimer){ clearTimeout(watchTimer); watchTimer=null; }
+}
+function armWatch(){
+  clearWatch();
+  if(!S || S.status!=='watch') return;
+  watchTimer=setTimeout(function(){
+    watchTimer=null;
+    if(!S || S.status!=='watch') return;
+    try{ G.stepWatch(S, rng); save(); render(); }
+    catch(e){ flash(e.message||String(e)); }
+  }, reducedMotion()?40:420);
+}
+function skipWatch(){
+  clearWatch();
+  if(!S || S.status!=='watch') return;
+  try{ G.finishWatch(S, rng); save(); render(); }
+  catch(e){ flash(e.message||String(e)); }
 }
 function showStart(){
   show('play', false); show('rebuyScreen', false); show('endScreen', false); show('start', true);
@@ -3677,15 +3720,16 @@ function bind(){
   $('btnTips').onclick=openTips;
   $('btnExport').onclick=openExport;
   $('btnCash').onclick=function(){
-    if(S&&!S.complete&&!confirm('Leave this Vegas session? It stays saved on this device.')) return;
-    if(S&&S.complete){ goVegasHome(); return; }
-    location.href='../index.html';
+    if(sessionFinished()){ goVegasHome(); return; }
+    if(S&&!confirm('Leave this Vegas session? It stays saved on this device.')) return;
+    leaveVegasTable();
   };
   if($('room')) $('room').onchange=syncCustom;
   var play=$('play');
   if(play) play.addEventListener('pointerdown', function(ev){
     var target=ev.target;
     if(target && target.closest && target.closest('button, a, input, textarea, select')) return;
+    if(S && S.status==='watch'){ skipWatch(); return; }
     if(!motionOff()) finishAnims();
   }, true);
   showStart();
