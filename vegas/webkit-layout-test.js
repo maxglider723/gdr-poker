@@ -161,6 +161,27 @@ async function runFitCase(browser, base, width, height, shotDir){
     controls.classList.add('idle');
     controls.innerHTML='<div class="showsum"><div class="winline">'+banner+'</div><div>Pot $1,925 · rake $5 · drop $2</div><div>Dave · A♠ K♠ · Full house, queens full of nines</div><div>Tasha · Q♥ Q♦ · Full house, queens full of nines</div><div>Luis · 9♣ 9♦ · Full house, nines full of queens</div></div><button type="button" class="abtn next" id="btnContinue">Continue</button>';
     if(window.__fitVegasResults) window.__fitVegasResults();
+    if(window.__clearVegasResult) window.__clearVegasResult();
+    var cards=[].slice.call(document.querySelectorAll('.seat.hero .hole .card'));
+    var potBox=pot.getBoundingClientRect();
+    var ci;
+    for(ci=0;ci<cards.length;ci++){
+      var cr=cards[ci].getBoundingClientRect();
+      if(cr.height>1 && cr.top<potBox.bottom+5) return 'hero cards crowd the result banner';
+    }
+    var plates=[].slice.call(document.querySelectorAll('#tableWrap .seat .plate, #tableWrap .seat .hole .card'));
+    var pi, pj;
+    for(pi=0;pi<plates.length;pi++){
+      var pr=plates[pi].getBoundingClientRect();
+      if(pr.width<1 || pr.height<1) continue;
+      if(plates[pi].closest('.seat.hero')) continue;
+      if(pr.left<potBox.right+4 && potBox.left<pr.right+4 && pr.top<potBox.bottom+4 && potBox.top<pr.bottom+4) return 'result banner crowds a seat';
+    }
+    var plateNodes=[].slice.call(document.querySelectorAll('#tableWrap .seat .plate'));
+    for(pi=0;pi<plateNodes.length;pi++) for(pj=pi+1;pj<plateNodes.length;pj++){
+      var a=plateNodes[pi].getBoundingClientRect(), b=plateNodes[pj].getBoundingClientRect();
+      if(a.left<b.right-1 && b.left<a.right-1 && a.top<b.bottom-1 && b.top<a.bottom-1) return 'seat plates overlap';
+    }
     function bad(el, label){
       if(!el) return label+' missing';
       var size=parseFloat(getComputedStyle(el).fontSize)||0;

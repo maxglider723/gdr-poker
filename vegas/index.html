@@ -94,7 +94,7 @@ header .hbtn{padding:0 10px;white-space:nowrap;flex:0 0 auto;height:40px;min-hei
 #feltLogo{display:none}
 #board{position:absolute;left:50%;top:42%;transform:translate(-50%,-50%);display:flex;gap:4px;z-index:8;width:calc(var(--bw)*5 + 16px);height:calc(var(--bw)*1.4);justify-content:center}
 #potBox{position:absolute;left:50%;top:62%;transform:translate(-50%,-50%);z-index:4;background:#120c10;border-radius:14px;padding:3px 12px;font-weight:800;font-size:15px;text-align:center;white-space:nowrap;width:118px;height:28px;overflow:hidden;display:flex;align-items:center;justify-content:center}
-#potBox.result{white-space:normal;line-height:1.2;padding:6px 10px;border-radius:12px;background:#161018;border:1.5px solid var(--gold);color:#fff3c4;width:58%;max-width:240px;height:52px;min-height:52px;max-height:52px;z-index:9;overflow:hidden;font-size:16px;display:flex;align-items:center;justify-content:center;box-sizing:border-box}
+#potBox.result{white-space:pre-line;line-height:1.2;padding:6px 10px;border-radius:12px;background:#161018;border:1.5px solid var(--gold);color:#fff3c4;width:58%;max-width:240px;height:52px;min-height:52px;max-height:52px;z-index:9;overflow:hidden;font-size:16px;display:flex;align-items:center;justify-content:center;box-sizing:border-box;text-align:center}
 #potBox.result.noshow{border-color:#4b5d52;color:var(--txt);font-weight:600}
 #fx{position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:7}
 #fx .chip,#fx .dbtn{z-index:4}
@@ -186,7 +186,7 @@ header .hbtn{padding:0 10px;white-space:nowrap;flex:0 0 auto;height:40px;min-hei
 #controls .showsum div{white-space:normal;overflow:hidden;padding:0 2px}
 #controls .showsum .winline{color:#ffe9a8;font-weight:800}
 #prompt,#controls{position:relative;z-index:9}
-#prompt{padding:4px 10px 0;color:#e6d4ea;font-size:14px;height:24px;flex:0 0 24px;overflow:auto;white-space:nowrap}
+#prompt{padding:4px 10px 0;color:#e6d4ea;font-size:14px;height:24px;flex:0 0 24px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 #err{height:16px;flex:0 0 16px;overflow:hidden}
 #err:empty{height:0;flex-basis:0;padding:0}
 #controls{padding:4px 8px 4px;display:flex;flex-direction:column;justify-content:flex-end;align-content:end;gap:6px;min-height:0;overflow:hidden}
@@ -199,7 +199,21 @@ header .hbtn{padding:0 10px;white-space:nowrap;flex:0 0 auto;height:40px;min-hei
 #tableWrap.short .seat .tag{height:12px;line-height:10px;font-size:9px;flex-basis:12px}
 #tableWrap.short .seat.hero,#tableWrap.short .seat.hero .plate{width:118px;min-width:118px;max-width:118px}
 #tableWrap.short .seat.hero .hole .card{--cw:var(--hw)}
-#tableWrap.short .seat.hero .plate{min-height:36px;padding:1px 4px}
+#tableWrap.short .seat.hero .plate{min-height:36px;padding:1px 4px;overflow:hidden}
+#tableWrap.short .seat.hero .hero-hand{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+#tableWrap.short .seat.hero .meta{white-space:nowrap;overflow:hidden}
+#tableWrap.short.showdown .seat:not(.hero) .plate,
+#tableWrap.short.showdown .seat:not(.hero) .plate.show{height:auto;min-height:44px;padding:2px 1px;overflow:hidden}
+#tableWrap.short.showdown .seat .plate.show .hole.shown{height:auto;flex-basis:auto;margin:0}
+#tableWrap.short.showdown .seat .plate.show .hole.shown .card{--cw:15px}
+#tableWrap.short.showdown .seat .plate.show .stk{font-size:9px;line-height:10px;height:10px;min-height:10px}
+#tableWrap.short.showdown .seat:not(.hero) .plate,
+#tableWrap.short.showdown .seat:not(.hero) .plate.show{height:auto;min-height:42px;max-height:48px}
+#tableWrap.short.showdown #potBox.result{height:44px;min-height:44px;max-height:44px;padding:4px 8px}
+#tableWrap.short.showdown .seat.hero,
+#tableWrap.short.showdown .seat.hero .plate{width:168px;min-width:168px;max-width:168px}
+#tableWrap.short.showdown .seat.hero .plate{overflow:hidden;padding:2px 6px}
+#tableWrap.short.showdown .seat.hero .hero-hand{white-space:nowrap;overflow:hidden;text-overflow:clip;font-size:10px;line-height:12px;max-width:100%}
 .abtn,.hbtn{flex:0 0 auto}
 .quick{display:grid;grid-template-columns:1fr 1fr;gap:6px}
 .quick.one{grid-template-columns:1fr}
@@ -315,6 +329,11 @@ textarea.export{width:100%;flex:1;min-height:140px;border-radius:10px;border:1px
   .seat.hero .hole .card{--cw:var(--hw);display:flex}
   #board{gap:2px}
   #tableWrap{--bw:22px;--hw:22px}
+}
+@media (max-height:600px){
+  .abtn,.quick .abtn,.acts .abtn{height:40px;min-height:40px;max-height:40px;line-height:38px;font-size:13px}
+  .custom input,.custom button{height:40px;min-height:40px}
+  #controls{gap:4px;padding:2px 6px 2px}
 }
 @keyframes dealIn{from{transform:translate(calc(-50% + var(--dx)),calc(-50% + var(--dy))) scale(.72);opacity:0}to{transform:translate(-50%,-50%);opacity:1}}
 @keyframes flipIn{from{transform:translate(-50%,-50%) rotateY(80deg);opacity:.15}to{transform:translate(-50%,-50%);opacity:1}}
