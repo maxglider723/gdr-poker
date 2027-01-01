@@ -312,7 +312,7 @@ var session=fs.readFileSync(path.join(__dirname, '..', 'session.json'), 'utf8');
 check(session.indexOf('next_session')>=0, 'shared counter file untouched in content shape');
 var sw=fs.readFileSync(path.join(__dirname, '..', 'sw.js'), 'utf8');
 check(sw.indexOf('vegas')>=0, 'service worker knows vegas');
-check(sw.indexOf('gdr-shell-v21')>=0, 'service worker cache version was bumped');
+check(sw.indexOf('gdr-shell-v22')>=0, 'service worker cache version was bumped');
 var vegasHtml=fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
 var vegasUi=fs.readFileSync(path.join(__dirname, 'ui.js'), 'utf8');
 check(vegasHtml.indexOf('radial-gradient(1200px 500px at 50% -10%')<0, 'top page gradient is gone');
@@ -329,10 +329,15 @@ check(vegasHtml.indexOf('backdrop-filter')<0 && vegasHtml.indexOf('filter:blur')
 check(vegasHtml.indexOf('0 0 18px #ff4fd8')<0 && vegasHtml.indexOf('0 0 10px #ff4fd888')<0 && vegasHtml.indexOf('0 0 8px var(--neon)')<0, 'neon sign no longer casts a wide glow');
 check(vegasHtml.indexOf('100dvh')>=0 && vegasHtml.indexOf('overscroll-behavior:none')>=0, 'play shell is a locked dvh viewport');
 check(vegasHtml.indexOf('#fx{')>=0 && vegasHtml.indexOf('id="fx"')>=0, 'animations run in an overlay layer');
-check(vegasHtml.indexOf('#controls{')>=0 && vegasHtml.indexOf('height:252px')>=0, 'action controls keep a fixed height');
+check(vegasHtml.indexOf('#app.playing{display:grid')>=0 && vegasHtml.indexOf('align-content:end')>=0, 'play shell is a grid with the action panel packed at the end');
+check(vegasHtml.indexOf('-webkit-fill-available')>=0 && vegasHtml.indexOf('100dvh')>=0, 'play shell falls back from dvh to fill-available');
+check(vegasUi.indexOf('visualViewport')>=0 && vegasUi.indexOf('measureTallestPanel')>=0, 'table frame is sized from the visual viewport and the tallest panel');
 check(vegasHtml.indexOf('#ticker{')>=0 && vegasHtml.indexOf('height:38px')>=0, 'table talk log keeps a fixed height');
 check(vegasUi.indexOf('function wholeDollars')>=0, 'table log shows whole dollars');
 check(vegasUi.indexOf('plate show')>=0, 'showdown cards render inside the seat plate');
+check(vegasUi.indexOf("href=\"./\">Back to Vegas setup")>=0 && vegasUi.indexOf('function goVegasHome')>=0, 'finished sessions return to the Vegas setup screen');
+check(vegasUi.indexOf('function fitResultBoxes')>=0 && vegasUi.indexOf('shortBannerText')>=0, 'long result text is fitted inside the banner and summary');
+check(sw.indexOf('/vegas(\\/|$)/')>=0 && sw.indexOf("scoped('./vegas/index.html')")>=0, 'vegas offline fallback serves the vegas page');
 check(vegasUi.indexOf('function bannerText')>=0 && vegasUi.indexOf('Split')>=0, 'result banner uses a short whole-dollar line');
 check(vegasUi.indexOf('preventScroll:true')>=0, 'focus calls do not scroll the page');
 check(vegasUi.indexOf('scrollIntoView')<0, 'play UI does not call scrollIntoView');
@@ -347,6 +352,11 @@ if(fail){
 var layout=require('child_process').spawnSync(process.execPath, [path.join(__dirname, 'layout-test.js')], {stdio:'inherit'});
 if(layout.status){
   console.error('FAIL: layout stability test');
+  process.exit(1);
+}
+var webkit=require('child_process').spawnSync(process.execPath, [path.join(__dirname, 'webkit-layout-test.js')], {stdio:'inherit'});
+if(webkit.status){
+  console.error('FAIL: webkit layout test');
   process.exit(1);
 }
 console.log('All vegas checks passed.');

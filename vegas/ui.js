@@ -13,7 +13,13 @@ function $(id){ return document.getElementById(id); }
 function esc(s){
   return String(s==null?'':s).replace(/[&<>"]/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]; });
 }
-function show(id, on){ var el=$(id); if(el) el.classList.toggle('hidden', !on); }
+function show(id, on){
+  var el=$(id); if(el) el.classList.toggle('hidden', !on);
+  if(id==='play'){
+    var app=$('app');
+    if(app) app.classList.toggle('playing', !!on);
+  }
+}
 function money(n){ return E.chipText(n); }
 function cardHTML(c, cls){
   if(c==null) return '<div class="card back '+(cls||'')+'"></div>';
@@ -193,6 +199,119 @@ function bannerText(st){
   var uniq=[], hi;
   for(hi=0;hi<handBits.length;hi++) if(uniq.indexOf(handBits[hi])<0) uniq.push(handBits[hi]);
   return parts.join(' · ')+(uniq.length?' · '+uniq.join(' · '):'');
+}
+function shortHand(score){
+  var name=(score&&score.name)||compactHand(score)||'';
+  name=String(name).replace(/^a |^an /i,'');
+  if(/full house/i.test(name)) return 'Full house';
+  if(/straight flush/i.test(name)) return 'Straight flush';
+  if(/four/i.test(name)) return 'Quads';
+  if(/flush/i.test(name)) return 'Flush';
+  if(/straight/i.test(name)) return 'Straight';
+  if(/three/i.test(name)) return 'Trips';
+  if(/two pair/i.test(name)) return 'Two pair';
+  if(/pair/i.test(name)) return 'Pair';
+  return name.split(',')[0]||'Hand';
+}
+function shortBannerText(st){
+  var res=st&&st.result;
+  if(!res||res.type!=='showdown') return bannerText(st);
+  var pots=res.pots||[], hands=res.hands||{}, parts=[], pi, pt, ws, label, hand='';
+  for(pi=0;pi<pots.length;pi++){
+    pt=pots[pi]; ws=pt.winners||[]; if(!ws.length) continue;
+    label=pots.length>1?(String(pt.label||'pot').toLowerCase().indexOf('side')===0?'side':'main'):'';
+    if(ws.length>1) parts.push('Split'+(label&&label!=='main'?' '+label:'')+' '+bannerMoney(pt.amount));
+    else parts.push(st.players[ws[0]].name+(label?' '+label:'')+' '+bannerMoney(pt.amount));
+    if(!hand&&hands[ws[0]]) hand=shortHand(hands[ws[0]]);
+  }
+  if(!parts.length) return bannerText(st);
+  return parts.join(' · ')+(hand?' · '+hand:'');
+}
+function textOverflows(el){
+  if(!el) return false;
+  return el.scrollWidth>el.clientWidth+1 || el.scrollHeight>el.clientHeight+1;
+}
+function fitFont(el, start, min){
+  var size=start;
+  if(!el) return size;
+  el.style.fontSize=size+'px';
+  while(size>min && textOverflows(el)){
+    size=Math.max(min, Math.round((size-0.5)*10)/10);
+    el.style.fontSize=size+'px';
+  }
+  return size;
+}
+function shortenLine(text){
+  return String(text||'')
+    .replace(/\n/g, ' ')
+    .replace(/\b[\w]+(?:, [\w]+)* and [\w]+ split the main pot\b/g, 'Split')
+    .replace(/\bsplit the main pot\b/g, 'Split')
+    .replace(/\b([\w]+) wins the side pot\b/g, '$1 side')
+    .replace(/Full house[^·\n]*/g, 'Full house')
+    .replace(/Straight,[^·\n]*/g, 'Straight')
+    .replace(/\s+·\s+/g, ' · ')
+    .trim();
+}
+function plainResult(text){
+  return String(text||'').replace(/\s+/g, ' ').trim();
+}
+function joinedResult(text){
+  return String(text||'').split(/\n+/).map(function(line){ return plainResult(line); }).filter(Boolean).join(' · ');
+}
+function stackShortBanner(text){
+  var raw=String(text||'');
+  var parts=raw.indexOf('\n')>=0
+    ? raw.split(/\n+/).map(function(line){ return plainResult(line); }).filter(Boolean)
+    : joinedResult(raw).split(' · ').filter(Boolean);
+  if(parts.length<2) return joinedResult(raw);
+  return parts.slice(0, -1).join(' · ')+'\n'+parts[parts.length-1];
+}
+function resultLines(el){
+  var cs=getComputedStyle(el);
+  var lineH=parseFloat(cs.lineHeight)||((parseFloat(cs.fontSize)||15)*1.2);
+  var pad=(parseFloat(cs.paddingTop)||0)+(parseFloat(cs.paddingBottom)||0);
+  return Math.max(1, Math.round((el.scrollHeight-pad)/Math.max(1, lineH)));
+}
+function fitResultBoxes(){
+  var pot=$('potBox');
+  if(pot && pot.classList.contains('result')){
+    var start=window.innerHeight<=700?15:16;
+    var live=(S && S.table)?bannerText(S.table):'';
+    fitFont(pot, start, 11);
+    var size=parseFloat(getComputedStyle(pot).fontSize)||start;
+    while(size>11 && (textOverflows(pot) || resultLines(pot)>2)){
+      size=Math.max(11, Math.round((size-0.5)*10)/10);
+      pot.style.fontSize=size+'px';
+    }
+    if(textOverflows(pot) || resultLines(pot)>2){
+      var current=joinedResult(pot.textContent);
+      pot.textContent=(S && S.table && S.table.result && current===plainResult(live))?shortBannerText(S.table):shortenLine(current);
+      fitFont(pot, 15, 11);
+      size=parseFloat(getComputedStyle(pot).fontSize)||15;
+      while(size>11 && (textOverflows(pot) || resultLines(pot)>2)){
+        size=Math.max(11, Math.round((size-0.5)*10)/10);
+        pot.style.fontSize=size+'px';
+      }
+      if(textOverflows(pot) || resultLines(pot)>2){
+        pot.textContent=stackShortBanner(pot.textContent);
+        fitFont(pot, 13, 11);
+      }
+    }
+    if(joinedResult(pot.textContent).length<=48 && resultLines(pot)>1 && pot.textContent.indexOf('\n')<0){
+      pot.textContent=stackShortBanner(pot.textContent);
+      fitFont(pot, parseFloat(getComputedStyle(pot).fontSize)||13, 11);
+    }
+  }
+  var sum=document.querySelector('#controls .showsum');
+  if(sum){
+    fitFont(sum, window.innerHeight<=700?15:16, 11);
+    if(textOverflows(sum)){
+      var win=sum.querySelector('.winline');
+      var liveWin=(S && S.table)?bannerText(S.table):'';
+      win.textContent=(S && S.table && S.table.result && win.textContent===liveWin)?shortBannerText(S.table):shortenLine(win.textContent);
+      fitFont(sum, 11, 11);
+    }
+  }
 }
 function ios(){
   return /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform==='MacIntel' && navigator.maxTouchPoints>1);
@@ -385,9 +504,13 @@ function renderTable(){
   if(st.phase==='done'&&st.result&&showResult){
     var sent=bannerText(st);
     pot.className=(st.result.type==='showdown'?'result':'result noshow')+(S.celebrate?' big':'');
+    pot.style.width='';
+    pot.style.maxWidth='';
     pot.textContent=sent||'Hand complete';
+    fitResultBoxes();
   } else {
     pot.className='';
+    pot.style.fontSize='';
     pot.textContent='Pot '+money(E.potTotal(st));
   }
   var bhtml='';
@@ -396,9 +519,202 @@ function renderTable(){
   var logo=$('feltLogo');
   if(logo) logo.textContent=S.stakes+'  '+S.seatsN+'-handed';
   layoutSeats(st, order);
+  clearDealerFromPlates($('tableWrap'));
+  fitResultBoxes();
+  clearHeroCardsFromPot($('tableWrap'));
+  clearBannerFromPlates($('tableWrap'));
+  separatePlates($('tableWrap'));
+  separateChipStacks($('tableWrap'));
+  clearChipsFromPot($('tableWrap'));
+  clearChipsFromSeats($('tableWrap'));
+  settleTable($('tableWrap'));
+}
+function clearDealerFromPlates(wrap){
+  var dealer=wrap && wrap.querySelector(':scope > .dbtn');
+  if(!dealer) return;
+  var felt=feltEllipse(wrap);
+  var guard=0;
+  while(guard++<16){
+    var dr=dealer.getBoundingClientRect(), hit=false;
+    Array.prototype.forEach.call(wrap.querySelectorAll('.seat .plate, .seat .tag, .seat .hole .card, :scope > .chip, #potBox, #board'), function(plate){
+      var pr=plate.getBoundingClientRect();
+      if(pr.width<1||pr.height<1) return;
+      var pad=plate.closest && plate.closest('.seat.hero')?6:3;
+      if(dr.left<pr.right+pad && pr.left<dr.right+pad && dr.top<pr.bottom+pad && pr.top<dr.bottom+pad) hit=true;
+    });
+    if(!hit) return;
+    var x=parseFloat(dealer.style.left)||0, y=parseFloat(dealer.style.top)||0;
+    var best=null, bestScore=1e9, rad, ang, tx, ty;
+    for(rad=4; rad<=72 && !best; rad+=4){
+      for(ang=0; ang<12; ang++){
+        tx=x+Math.cos(ang*Math.PI/6)*rad;
+        ty=y+Math.sin(ang*Math.PI/6)*rad;
+        dealer.style.left=Math.round(tx)+'px';
+        dealer.style.top=Math.round(ty)+'px';
+        dr=dealer.getBoundingClientRect();
+        var clash=false;
+        Array.prototype.forEach.call(wrap.querySelectorAll('.seat .plate, .seat .tag, .seat .hole .card, :scope > .chip, #potBox, #board'), function(plate){
+          var pr=plate.getBoundingClientRect();
+          if(pr.width<1||pr.height<1) return;
+          var pad=plate.closest && plate.closest('.seat.hero')?6:3;
+          if(dr.left<pr.right+pad && pr.left<dr.right+pad && dr.top<pr.bottom+pad && pr.top<dr.bottom+pad) clash=true;
+        });
+        if(!clash){
+          var score=rad+Math.hypot(tx-felt.cx, ty-felt.cy)*0.01;
+          if(score<bestScore){ bestScore=score; best={x:tx, y:ty}; }
+        }
+      }
+      if(best) break;
+    }
+    if(best){
+      dealer.style.left=Math.round(best.x)+'px';
+      dealer.style.top=Math.round(best.y)+'px';
+    } else {
+      var vx=felt.cx-x, vy=felt.cy-y, len=Math.hypot(vx, vy)||1;
+      dealer.style.left=Math.round(x+vx/len*4)+'px';
+      dealer.style.top=Math.round(y+vy/len*4)+'px';
+    }
+    var dw=dealer.offsetWidth||22, dh=dealer.offsetHeight||22;
+    dealer.style.left=Math.max(dw/2+2, Math.min(wrap.clientWidth-dw/2-2, parseFloat(dealer.style.left)||0))+'px';
+    dealer.style.top=Math.max(dh/2+2, Math.min(wrap.clientHeight-dh/2-2, parseFloat(dealer.style.top)||0))+'px';
+    if(best && !dealerHitsHeroPlate(wrap, dealer)) return;
+  }
+  parkDealerInGap(wrap);
+  placeDealerOffHeroPlate(wrap);
+  keepDealerNearButton(wrap);
+  var rail=wrap.getBoundingClientRect().bottom-19;
+  var placed=dealer.getBoundingClientRect();
+  if(placed.bottom>rail) dealer.style.top=Math.round((parseFloat(dealer.style.top)||0)-(placed.bottom-rail))+'px';
+}
+function keepDealerNearButton(wrap){
+  var dealer=wrap && wrap.querySelector(':scope > .dbtn');
+  if(!dealer) return;
+  var feltEl=$('felt');
+  var feltBox=feltEl?feltEl.getBoundingClientRect():wrap.getBoundingClientRect();
+  var limit=Math.min(feltBox.width, feltBox.height)*0.48;
+  var seatIndex=Number(dealer.getAttribute('data-seat'));
+  var seat=wrap.querySelectorAll('.seat')[seatIndex];
+  var plate=seat && seat.querySelector('.plate');
+  if(!plate) return;
+  var wrapBox=wrap.getBoundingClientRect();
+  var pr=plate.getBoundingClientRect();
+  var ax=(pr.left+pr.right)/2, ay=(pr.top+pr.bottom)/2;
+  var dr=dealer.getBoundingClientRect();
+  var dx=(dr.left+dr.right)/2-ax, dy=(dr.top+dr.bottom)/2-ay;
+  if(Math.hypot(dx, dy)<=limit) return;
+  var boxes=dealerObstacleBoxes(wrap, 2);
+  var dw=dealer.offsetWidth||22, dh=dealer.offsetHeight||22;
+  var best=null, bestScore=1e9, rad, ang, gx, gy;
+  var axw=ax-wrapBox.left, ayw=ay-wrapBox.top;
+  for(rad=8; rad<=limit; rad+=3){
+    for(ang=0; ang<16; ang++){
+      gx=axw+Math.cos(ang*Math.PI/8)*rad;
+      gy=ayw+Math.sin(ang*Math.PI/8)*rad;
+      if(gx<dw/2+2 || gy<dh/2+2 || gx>wrap.clientWidth-dw/2-2 || gy>wrap.clientHeight-dh/2-2) continue;
+      if(dealerBoxHits(gx, gy, dw, dh, boxes)) continue;
+      var score=Math.hypot(gx-axw, gy-ayw);
+      if(score<bestScore){ bestScore=score; best={x:gx, y:gy}; }
+    }
+    if(best) break;
+  }
+  if(best){
+    dealer.style.left=Math.round(best.x)+'px';
+    dealer.style.top=Math.round(best.y)+'px';
+  }
+}
+function dealerHitsHeroPlate(wrap, dealer){
+  var hero=wrap && wrap.querySelector('.seat.hero .plate');
+  if(!hero || !dealer) return false;
+  var dr=dealer.getBoundingClientRect(), pr=hero.getBoundingClientRect();
+  return dr.left<pr.right+3 && pr.left<dr.right+3 && dr.top<pr.bottom+3 && pr.top<dr.bottom+3;
+}
+function placeDealerOffHeroPlate(wrap){
+  var dealer=wrap && wrap.querySelector(':scope > .dbtn');
+  if(!dealer || !dealerHitsHeroPlate(wrap, dealer)) return;
+  var hero=wrap.querySelector('.seat.hero');
+  var plate=hero && hero.querySelector('.plate');
+  if(!plate) return;
+  var wrapBox=wrap.getBoundingClientRect();
+  var pr=plate.getBoundingClientRect();
+  var cards=[].slice.call(hero.querySelectorAll('.hole .card')).map(function(card){ return card.getBoundingClientRect(); }).filter(function(r){ return r.height>1; });
+  var dw=dealer.offsetWidth||22, dh=dealer.offsetHeight||22;
+  var cardLeft=cards.length?Math.min.apply(null, cards.map(function(r){ return r.left; })):pr.left;
+  var cardRight=cards.length?Math.max.apply(null, cards.map(function(r){ return r.right; })):pr.right;
+  var spots=[
+    {x:cardLeft-wrapBox.left-dw/2-4, y:pr.top-wrapBox.top-dh/2-3},
+    {x:cardRight-wrapBox.left+dw/2+4, y:pr.top-wrapBox.top-dh/2-3},
+    {x:pr.left-wrapBox.left-dw/2-4, y:(pr.top+pr.bottom)/2-wrapBox.top},
+    {x:pr.right-wrapBox.left+dw/2+4, y:(pr.top+pr.bottom)/2-wrapBox.top},
+    {x:(pr.left+pr.right)/2-wrapBox.left, y:pr.top-wrapBox.top-dh/2-4}
+  ];
+  var boxes=dealerObstacleBoxes(wrap, 3);
+  var i;
+  for(i=0;i<spots.length;i++){
+    var x=spots[i].x, y=spots[i].y;
+    if(x<dw/2+2 || y<dh/2+2 || x>wrap.clientWidth-dw/2-2 || y>wrap.clientHeight-dh/2-2) continue;
+    if(dealerBoxHits(x, y, dw, dh, boxes)) continue;
+    dealer.style.left=Math.round(x)+'px';
+    dealer.style.top=Math.round(y)+'px';
+    return;
+  }
+  parkDealerInGap(wrap);
+}
+function dealerObstacleBoxes(wrap, pad){
+  var wrapBox=wrap.getBoundingClientRect(), boxes=[];
+  Array.prototype.forEach.call(wrap.querySelectorAll('.seat .plate, .seat .tag, .seat .hole .card, :scope > .chip, #potBox, #board'), function(plate){
+    var pr=plate.getBoundingClientRect();
+    if(pr.width<1||pr.height<1) return;
+    var extra=plate.closest && plate.closest('.seat.hero')?Math.max(pad, 4):pad;
+    boxes.push({l:pr.left-wrapBox.left-extra, t:pr.top-wrapBox.top-extra, r:pr.right-wrapBox.left+extra, b:pr.bottom-wrapBox.top+extra});
+  });
+  return boxes;
+}
+function dealerBoxHits(x, y, dw, dh, boxes){
+  var l=x-dw/2, t=y-dh/2, r=x+dw/2, b=y+dh/2, i;
+  for(i=0;i<boxes.length;i++){
+    if(l<boxes[i].r && boxes[i].l<r && t<boxes[i].b && boxes[i].t<b) return true;
+  }
+  return false;
+}
+function parkDealerInGap(wrap){
+  var dealer=wrap && wrap.querySelector(':scope > .dbtn');
+  if(!dealer) return;
+  var boxes=dealerObstacleBoxes(wrap, 3);
+  var wrapBox=wrap.getBoundingClientRect();
+  var dr=dealer.getBoundingClientRect();
+  var cx=(dr.left+dr.right)/2-wrapBox.left, cy=(dr.top+dr.bottom)/2-wrapBox.top;
+  var dw=dealer.offsetWidth||22, dh=dealer.offsetHeight||22;
+  if(!dealerBoxHits(cx, cy, dw, dh, boxes)) return;
+  var seatIndex=Number(dealer.getAttribute('data-seat'));
+  var seat=wrap.querySelectorAll('.seat')[seatIndex];
+  var plate=seat && seat.querySelector('.plate');
+  var anchor=plate?plate.getBoundingClientRect():wrapBox;
+  var ax=(anchor.left+anchor.right)/2-wrapBox.left;
+  var ay=(anchor.top+anchor.bottom)/2-wrapBox.top;
+  var best=null, bestScore=1e9, rad, ang, gx, gy;
+  for(rad=8; rad<=96; rad+=4){
+    for(ang=0; ang<16; ang++){
+      gx=ax+Math.cos(ang*Math.PI/8)*rad;
+      gy=ay+Math.sin(ang*Math.PI/8)*rad;
+      if(gx<dw/2+2 || gy<dh/2+2 || gx>wrap.clientWidth-dw/2-2 || gy>wrap.clientHeight-dh/2-2) continue;
+      if(dealerBoxHits(gx, gy, dw, dh, boxes)) continue;
+      var score=Math.hypot(gx-ax, gy-ay);
+      if(score<bestScore){ bestScore=score; best={x:gx, y:gy}; }
+    }
+    if(best) break;
+  }
+  if(best){
+    dealer.style.left=Math.round(best.x)+'px';
+    dealer.style.top=Math.round(best.y)+'px';
+  }
+  var rail=wrap.getBoundingClientRect().bottom-19;
+  var placed=dealer.getBoundingClientRect();
+  if(placed.bottom>rail) dealer.style.top=Math.round((parseFloat(dealer.style.top)||0)-(placed.bottom-rail))+'px';
 }
 function layoutSeats(st, order){
   var wrap=$('tableWrap'); if(!wrap) return;
+  wrap.style.removeProperty('--hw');
+  Array.prototype.forEach.call(wrap.querySelectorAll('.seat.hero .hole'), function(hole){ hole.style.transform=''; });
   var TW=wrap.clientWidth, TH=wrap.clientHeight;
   if(TH<430||TW<370) wrap.classList.add('tight');
   if(TH<360 && !wrap.classList.contains('showdown')) wrap.classList.add('tight');
@@ -543,7 +859,7 @@ function layoutSeats(st, order){
   }
   var felt=feltEllipse(wrap);
   var sep=0;
-  while(false && sep++<16){
+  while(sep++<16){
     var moved=false, i, j;
     for(i=0;i<n;i++) for(j=i+1;j<n;j++){
       var ri=rectOf(centers[i].x, centers[i].y, sizes[i].w, sizes[i].h);
@@ -570,7 +886,7 @@ function layoutSeats(st, order){
     });
   }
   var guard=0;
-  while(false && guard++<20){
+  while(guard++<20){
     var clash=false, i, j;
     for(i=1;i<n;i++) for(j=i+1;j<n;j++){
       var ri=rectOf(centers[i].x, centers[i].y, sizes[i].w, sizes[i].h);
@@ -624,6 +940,8 @@ function layoutSeats(st, order){
   board.style.top=Math.round(boardCy)+'px';
   pot.style.left=Math.round(feltNow.cx)+'px';
   pot.style.top=Math.round(potCy)+'px';
+  packShortCenter(wrap);
+  clearHeroCardsFromPot(wrap);
   felt=feltEllipse(wrap);
   var wrapBox=wrap.getBoundingClientRect();
   var placed=[];
@@ -678,8 +996,1227 @@ function layoutSeats(st, order){
     }
   });
   separateChipsFromTable(wrap, plateCenters, felt);
+  separatePlates(wrap);
+  clearHeroCardHits(wrap);
+  packShortCenter(wrap);
+  clearHeroCardsFromPot(wrap);
+  separatePlates(wrap);
+  separateChipsFromTable(wrap, plateCenters, felt);
+  clearChipsFromSeats(wrap);
+  separateChipStacks(wrap);
+  clearChipsFromSeats(wrap);
+  clearChipsFromPot(wrap);
+  clearChipsFromSeats(wrap);
+  separateChipStacks(wrap);
+  clearChipsFromPot(wrap);
+  clearChipsFromSeats(wrap);
+  separatePlates(wrap);
+  clearChipsFromSeats(wrap);
+  separateChipStacks(wrap);
+  clearChipsFromPot(wrap);
+  clearChipsFromSeats(wrap);
+  clearBannerFromPlates(wrap);
   clearShowdownCards(wrap);
+  clearDealerFromPlates(wrap);
+  separatePlates(wrap);
+  clearChipsFromPot(wrap);
+  clearChipsFromSeats(wrap);
+  separateChipStacks(wrap);
+  clearChipsFromPot(wrap);
+  clearChipsFromSeats(wrap);
+  settleTable(wrap);
   runTableAnims(st, order, centers);
+}
+function packShortCenter(wrap){
+  if(!wrap || wrap.clientHeight>=230) return;
+  var board=$('board'), pot=$('potBox'), hero=wrap.querySelector('.seat.hero');
+  if(!board || !pot) return;
+  var wrapBox=wrap.getBoundingClientRect();
+  var topLimit=4;
+  Array.prototype.forEach.call(wrap.querySelectorAll('.seat:not(.hero)'), function(seat){
+    var r=seat.getBoundingClientRect();
+    var cy=(r.top+r.bottom)/2-wrapBox.top;
+    if(cy<wrap.clientHeight*0.38) topLimit=Math.max(topLimit, r.bottom-wrapBox.top+2);
+  });
+  var bh=board.offsetHeight||24, ph=pot.offsetHeight||28;
+  var boardTop=Math.min(topLimit, Math.max(4, wrap.clientHeight-bh-ph-78));
+  board.style.top=Math.round(boardTop+bh/2)+'px';
+  pot.style.top=Math.round(boardTop+bh+3+ph/2)+'px';
+  if(!hero) return;
+  var potBottom=pot.getBoundingClientRect().bottom;
+  var cards=hero.querySelectorAll('.hole .card');
+  var cardTop=Infinity;
+  Array.prototype.forEach.call(cards, function(card){
+    var cr=card.getBoundingClientRect();
+    if(cr.height>1) cardTop=Math.min(cardTop, cr.top);
+  });
+  if(isFinite(cardTop) && cardTop<potBottom+3){
+    var dy=potBottom+3-cardTop;
+    var plateNow=hero.querySelector('.plate');
+    var room=plateNow?Math.max(0, wrapBox.bottom-19-plateNow.getBoundingClientRect().bottom):0;
+    if(room>0) hero.style.top=((parseFloat(hero.style.top)||0)+Math.min(dy, room))+'px';
+  }
+  var heroCards=[].slice.call(hero.querySelectorAll('.hole .card'));
+  heroCards.forEach(function(card){
+    var cr=card.getBoundingClientRect(), pr=pot.getBoundingClientRect();
+    if(cr.height>1 && cr.left<pr.right+2 && pr.left<cr.right+2 && cr.top<pr.bottom+2 && pr.top<cr.bottom+2){
+      var plateNow=hero.querySelector('.plate');
+      var room=plateNow?Math.max(0, wrapBox.bottom-19-plateNow.getBoundingClientRect().bottom):0;
+      if(room>0) hero.style.top=((parseFloat(hero.style.top)||0)+Math.min(pr.bottom-cr.top+4, room))+'px';
+    }
+  });
+  var plate=hero.querySelector('.plate');
+  if(plate){
+    var pr=plate.getBoundingClientRect();
+    if(pr.bottom>wrapBox.bottom-19){
+      hero.style.top=((parseFloat(hero.style.top)||0)-(pr.bottom-wrapBox.bottom+19))+'px';
+    }
+  }
+}
+function chipHitsAny(chip, nodes, pad){
+  var cr=chip.getBoundingClientRect(), i, r;
+  pad=pad==null?1:pad;
+  for(i=0;i<nodes.length;i++){
+    r=nodes[i].getBoundingClientRect();
+    if(r.width<1||r.height<1) continue;
+    if(cr.left<r.right+pad && r.left<cr.right+pad && cr.top<r.bottom+pad && r.top<cr.bottom+pad) return true;
+  }
+  return false;
+}
+function clearHeroCardsFromPot(wrap){
+  var pot=$('potBox'), board=$('board'), hero=wrap && wrap.querySelector('.seat.hero');
+  if(!pot || !hero) return;
+  var cards=[].slice.call(hero.querySelectorAll('.hole .card')).filter(function(card){ return card.getBoundingClientRect().height>1; });
+  if(!cards.length) return;
+  var guard=0;
+  while(guard++<16){
+    var hit=false;
+    cards.forEach(function(card){
+      var cr=card.getBoundingClientRect();
+      [pot, board].forEach(function(el){
+        if(!el) return;
+        var r=el.getBoundingClientRect();
+        if(r.width<1||r.height<1) return;
+        if(cr.left<r.right+3 && r.left<cr.right+3 && cr.top<r.bottom+3 && r.top<cr.bottom+3) hit=true;
+      });
+    });
+    if(!hit) return;
+    var potTop=parseFloat(pot.style.top)||0;
+    var boardTop=board?(parseFloat(board.style.top)||0):0;
+    var wrap=hero.parentNode;
+    var wrapBox=wrap?wrap.getBoundingClientRect():null;
+    var topPlate=wrapBox?wrapBox.top+2:0;
+    if(wrap){
+      Array.prototype.forEach.call(wrap.querySelectorAll('.seat:not(.hero) .plate'), function(plate){
+        var r=plate.getBoundingClientRect();
+        if(r.height>1 && (r.top+r.bottom)/2<wrapBox.top+wrap.clientHeight*0.46) topPlate=Math.max(topPlate, r.bottom+3);
+      });
+    }
+    var boardBox=board?board.getBoundingClientRect():null;
+    var canLift=boardBox && boardBox.top-4>=topPlate;
+    var heroPlate=hero.querySelector('.plate');
+    var plateBottom=heroPlate?heroPlate.getBoundingClientRect().bottom:0;
+    var canDrop=wrapBox && plateBottom+4<=wrapBox.bottom-19;
+    if(canLift && potTop>22){
+      pot.style.top=Math.round(potTop-4)+'px';
+      if(board) board.style.top=Math.round(boardTop-4)+'px';
+    } else if(canDrop){
+      hero.style.top=((parseFloat(hero.style.top)||0)+4)+'px';
+    } else return;
+  }
+}
+function settleCenter(wrap){
+  var board=$('board'), pot=$('potBox'), hero=wrap && wrap.querySelector('.seat.hero');
+  if(!wrap || !board || !pot) return;
+  var wrapBox=wrap.getBoundingClientRect();
+  var felt=document.getElementById('felt');
+  var feltBox=felt?felt.getBoundingClientRect():wrapBox;
+  var topLimit=Math.max(2, feltBox.top-wrapBox.top+1);
+  var bottomLimit=Math.min(wrap.clientHeight-2, feltBox.bottom-wrapBox.top-1);
+  Array.prototype.forEach.call(wrap.querySelectorAll('.seat:not(.hero) .plate, .seat:not(.hero) .hole .card'), function(bit){
+    var r=bit.getBoundingClientRect();
+    if(r.width<1 || r.height<1) return;
+    var cy=(r.top+r.bottom)/2-wrapBox.top;
+    if(cy<wrap.clientHeight*0.46) topLimit=Math.max(topLimit, r.bottom-wrapBox.top+3);
+  });
+  if(hero){
+    Array.prototype.forEach.call(hero.querySelectorAll('.hole .card, .plate'), function(bit){
+      var r=bit.getBoundingClientRect();
+      if(r.height>1) bottomLimit=Math.min(bottomLimit, r.top-wrapBox.top-3);
+    });
+  }
+  var guard=0;
+  while(guard++<4){
+    var bh=board.offsetHeight||22, ph=pot.offsetHeight||28;
+    if(bottomLimit-topLimit>=bh+ph+6) break;
+    var cur=parseFloat(getComputedStyle(wrap).getPropertyValue('--bw'))||18;
+    if(cur<=14) break;
+    wrap.style.setProperty('--bw', Math.max(14, Math.floor(cur-2))+'px');
+  }
+  var bh2=board.offsetHeight||22, ph2=pot.offsetHeight||28;
+  var room=bottomLimit-topLimit;
+  if(room<bh2+6+ph2){
+    var shrink=0;
+    while(shrink++<6 && bottomLimit-topLimit<bh2+4+ph2){
+      var now=parseFloat(getComputedStyle(wrap).getPropertyValue('--bw'))||18;
+      if(now<=12) break;
+      wrap.style.setProperty('--bw', Math.max(12, Math.floor(now-2))+'px');
+      bh2=board.offsetHeight||bh2;
+    }
+  }
+  var boardTop=topLimit;
+  if(boardTop+bh2+4+ph2>bottomLimit && hero){
+    var need=boardTop+bh2+4+ph2-bottomLimit;
+    var heroTop=parseFloat(hero.style.top)||0;
+    var plate=hero.querySelector('.plate');
+    var plateBottom=plate?plate.getBoundingClientRect().bottom-wrapBox.top:heroTop;
+    var slack=Math.max(0, wrap.clientHeight-2-plateBottom);
+    if(slack>0){
+      var drop=Math.min(need, slack);
+      hero.style.top=Math.round(heroTop+drop)+'px';
+      bottomLimit+=drop;
+    }
+  }
+  if(boardTop+bh2+4+ph2>bottomLimit) boardTop=Math.max(topLimit, bottomLimit-bh2-4-ph2);
+  if(boardTop<topLimit) boardTop=topLimit;
+  if(boardTop<2) boardTop=2;
+  board.style.left=Math.round(wrap.clientWidth/2)+'px';
+  board.style.top=Math.round(boardTop+bh2/2)+'px';
+  pot.style.left=Math.round(wrap.clientWidth/2)+'px';
+  pot.style.top=Math.round(boardTop+bh2+6+ph2/2)+'px';
+  var nudge=0;
+  while(nudge++<8){
+    var br=board.getBoundingClientRect(), pr=pot.getBoundingClientRect();
+    var moved=false;
+    if(br.bottom>pr.top-6 && br.top>topLimit+2){
+      var up=Math.min(br.bottom-pr.top+6, br.top-topLimit);
+      if(up>0){
+        board.style.top=Math.round((parseFloat(board.style.top)||0)-up)+'px';
+        moved=true;
+      }
+    }
+    if(hero){
+      var cardTop=Infinity;
+      Array.prototype.forEach.call(hero.querySelectorAll('.hole .card'), function(card){
+        var cr=card.getBoundingClientRect();
+        if(cr.height>1) cardTop=Math.min(cardTop, cr.top);
+      });
+      pr=pot.getBoundingClientRect();
+      if(isFinite(cardTop) && pr.bottom>cardTop-6){
+        var overlap=pr.bottom-cardTop+6;
+        var heroPlate=hero.querySelector('.plate');
+        var plateBottom=heroPlate?heroPlate.getBoundingClientRect().bottom:wrapBox.bottom;
+        var slack=Math.max(0, wrapBox.bottom-19-plateBottom);
+        if(slack>0){
+          hero.style.top=((parseFloat(hero.style.top)||0)+Math.min(overlap, slack))+'px';
+        } else {
+          var potTop=parseFloat(pot.style.top)||0;
+          var boardTopNow=parseFloat(board.style.top)||0;
+          var boardBox=board.getBoundingClientRect();
+          var roomUp=Math.max(0, boardBox.top-(wrapBox.top+topLimit));
+          var shift=Math.min(overlap, roomUp);
+          if(shift>0){
+            pot.style.top=Math.round(potTop-shift)+'px';
+            board.style.top=Math.round(boardTopNow-shift)+'px';
+          }
+        }
+        moved=true;
+      }
+    }
+    if(!moved) break;
+  }
+  if(hero){
+    var plate=hero.querySelector('.plate');
+    if(plate){
+      var heroPlate=plate.getBoundingClientRect();
+      if(heroPlate.bottom>wrapBox.bottom-19) hero.style.top=((parseFloat(hero.style.top)||0)-(heroPlate.bottom-wrapBox.bottom+19))+'px';
+    }
+  }
+}
+function chipBetLine(chip, wrap){
+  var felt=feltEllipse(wrap);
+  var wrapBox=wrap.getBoundingClientRect();
+  var k=Number(chip.getAttribute('data-seat'));
+  var seat=wrap.querySelectorAll('.seat')[k];
+  var plate=seat && (seat.querySelector('.plate')||seat);
+  var cr=chip.getBoundingClientRect();
+  var cx=cr.left-wrapBox.left+cr.width/2, cy=cr.top-wrapBox.top+cr.height/2;
+  if(!plate) return {along:0.5, off:0, cx:cx, cy:cy, felt:felt};
+  var sr=plate.getBoundingClientRect();
+  var sx=sr.left-wrapBox.left+sr.width/2, sy=sr.top-wrapBox.top+sr.height/2;
+  var vx=felt.cx-sx, vy=felt.cy-sy, len=Math.hypot(vx, vy)||1;
+  return {
+    along:((cx-sx)*vx+(cy-sy)*vy)/(len*len),
+    off:Math.abs((cx-sx)*vy-(cy-sy)*vx)/len,
+    cx:cx, cy:cy, sx:sx, sy:sy, len:len, felt:felt
+  };
+}
+function chipSpotLegal(chip, wrap){
+  var line=chipBetLine(chip, wrap);
+  var felt=line.felt;
+  var nx=(line.cx-felt.cx)/Math.max(1, felt.rx), ny=(line.cy-felt.cy)/Math.max(1, felt.ry);
+  var wrapBox=wrap.getBoundingClientRect();
+  var cr=chip.getBoundingClientRect();
+  if(line.off>22 || line.along<0.05 || line.along>0.95) return false;
+  if(nx*nx+ny*ny>1) return false;
+  if(cr.bottom>wrapBox.bottom-18 || cr.top<wrapBox.top+1) return false;
+  return true;
+}
+function tryMoveChip(chip, wrap, x, y){
+  var ox=chip.style.left, oy=chip.style.top;
+  chip.style.left=Math.round(x)+'px';
+  chip.style.top=Math.round(y)+'px';
+  if(chipSpotLegal(chip, wrap)) return true;
+  chip.style.left=ox;
+  chip.style.top=oy;
+  return false;
+}
+function parkChips(wrap){
+  if(!wrap) return;
+  var felt=feltEllipse(wrap);
+  var wrapBox=wrap.getBoundingClientRect();
+  var chips=[].slice.call(wrap.querySelectorAll(':scope > .chip'));
+  var pass=0;
+  while(pass++<4){
+    var moved=false;
+    chips.forEach(function(chip){
+      var obstacles=[].slice.call(wrap.querySelectorAll('.seat .plate, .seat .tag, .seat .hole .card, #board, #potBox, :scope > .dbtn'));
+      var heroBits=[].slice.call(wrap.querySelectorAll('.seat.hero .hole .card, .seat.hero .plate'));
+      var others=chips.filter(function(other){ return other!==chip; });
+      if(chipSpotLegal(chip, wrap) && !chipHitsAny(chip, obstacles, 4) && !chipHitsAny(chip, heroBits, 8) && !chipHitsAny(chip, others, 3)) return;
+      var origin={x:parseFloat(chip.style.left)||0, y:parseFloat(chip.style.top)||0};
+      var k=Number(chip.getAttribute('data-seat'));
+      var seat=wrap.querySelectorAll('.seat')[k];
+      var plate=seat && seat.querySelector('.plate');
+      var pr=plate?plate.getBoundingClientRect():null;
+      var sx=pr?pr.left-wrapBox.left+pr.width/2:felt.cx;
+      var sy=pr?pr.top-wrapBox.top+pr.height/2:felt.cy;
+      var best=null, bestScore=1e9, step, side;
+      var dx=felt.cx-sx, dy=felt.cy-sy, len=Math.hypot(dx, dy)||1;
+      var ux=dx/len, uy=dy/len, px=-uy, py=ux;
+      function consider(x, y, heroPad, hardPad){
+        chip.style.left=Math.round(x)+'px';
+        chip.style.top=Math.round(y)+'px';
+        if(!chipSpotLegal(chip, wrap)) return;
+        if(chipHitsAny(chip, obstacles, hardPad) || chipHitsAny(chip, heroBits, heroPad) || chipHitsAny(chip, others, 3)) return;
+        var score=Math.hypot(x-origin.x, y-origin.y)+Math.abs(x-(sx+ux*len*0.42))*0.15;
+        if(score<bestScore){ bestScore=score; best={x:Math.round(x), y:Math.round(y)}; }
+      }
+      for(step=Math.max(10, len*0.12); step<=len*0.9; step+=2){
+        for(side=0; side<=16; side+=4){
+          var signs=side===0?[0]:[-1, 1];
+          for(var si=0; si<signs.length; si++){
+            consider(sx+ux*step+px*side*signs[si], sy+uy*step+py*side*signs[si], 8, 4);
+          }
+        }
+      }
+      if(best){
+        chip.style.left=best.x+'px';
+        chip.style.top=best.y+'px';
+        moved=true;
+      } else {
+        chip.style.left=Math.round(origin.x)+'px';
+        chip.style.top=Math.round(origin.y)+'px';
+      }
+    });
+    if(!moved) break;
+  }
+  snapChipsToBetSpots(wrap);
+}
+function keepBettingCardsClear(wrap){
+  var pot=$('potBox'), board=$('board'), hero=wrap && wrap.querySelector('.seat.hero');
+  if(!wrap || !pot || !board || !hero || pot.classList.contains('result')) return;
+  var guard=0;
+  while(guard++<10){
+    var cards=heroCardNodes(wrap);
+    if(!cards.length) return;
+    var potBox=pot.getBoundingClientRect();
+    var cardTop=Math.min.apply(null, cards.map(function(card){ return card.getBoundingClientRect().top; }));
+    if(cardTop>=potBox.bottom+6) return;
+    var need=potBox.bottom+6-cardTop;
+    var wrapBox=wrap.getBoundingClientRect();
+    var boardBox=board.getBoundingClientRect();
+    var topLimit=wrapBox.top+2;
+    Array.prototype.forEach.call(wrap.querySelectorAll('.seat:not(.hero) .plate'), function(plate){
+      var r=plate.getBoundingClientRect();
+      if(r.height>1 && r.bottom<=boardBox.top+1) topLimit=Math.max(topLimit, r.bottom+3);
+    });
+    var room=Math.max(0, boardBox.top-topLimit);
+    if(room>=1){
+      var shift=Math.min(need, room);
+      board.style.top=Math.round((parseFloat(board.style.top)||0)-shift)+'px';
+      pot.style.top=Math.round((parseFloat(pot.style.top)||0)-shift)+'px';
+      continue;
+    }
+    var plate=hero.querySelector('.plate');
+    var slack=plate?Math.max(0, wrapBox.bottom-18-plate.getBoundingClientRect().bottom):0;
+    if(slack>=1){
+      hero.style.top=((parseFloat(hero.style.top)||0)+Math.min(need, slack))+'px';
+      continue;
+    }
+    var hw=parseFloat(getComputedStyle(wrap).getPropertyValue('--hw'))||20;
+    if(hw>14) wrap.style.setProperty('--hw', Math.max(14, Math.floor(hw-1))+'px');
+    else return;
+  }
+}
+function clearResultStack(wrap){
+  var pot=$('potBox'), board=$('board'), hero=wrap && wrap.querySelector('.seat.hero');
+  if(!wrap || !pot || !board || !hero || !pot.classList.contains('result')) return;
+  var hole=hero.querySelector('.hole');
+  if(hole) hole.style.transform='';
+  var guard=0;
+  while(guard++<16){
+    var wrapBox=wrap.getBoundingClientRect();
+    var topLimit=wrapBox.top+2;
+    var boardMid=board.getBoundingClientRect().top+((board.offsetHeight||16)/2);
+    Array.prototype.forEach.call(wrap.querySelectorAll('.seat:not(.hero) .plate'), function(other){
+      var r=other.getBoundingClientRect();
+      if(r.height>1 && r.bottom<=boardMid && r.bottom>topLimit) topLimit=r.bottom+3;
+    });
+    var bw=parseFloat(getComputedStyle(wrap).getPropertyValue('--bw'))||18;
+    var hw=parseFloat(getComputedStyle(wrap).getPropertyValue('--hw'))||20;
+    if(pot.offsetHeight>36){
+      pot.style.height='36px';
+      pot.style.minHeight='36px';
+      pot.style.maxHeight='36px';
+    }
+    var bh=board.offsetHeight||16, ph=Math.min(36, pot.offsetHeight||36);
+    var boardTop=topLimit-wrapBox.top;
+    board.style.left=Math.round(wrap.clientWidth/2)+'px';
+    board.style.top=Math.round(boardTop+bh/2)+'px';
+    pot.style.left=Math.round(wrap.clientWidth/2)+'px';
+    pot.style.top=Math.round(boardTop+bh+5+ph/2)+'px';
+    shrinkBannerOffPlates(wrap);
+    fitResultBoxes();
+    var cards=heroCardNodes(wrap);
+    var plate=hero.querySelector('.plate');
+    if(!cards.length || !plate) return;
+    var potBottom=pot.getBoundingClientRect().bottom;
+    var cardTop=Math.min.apply(null, cards.map(function(card){ return card.getBoundingClientRect().top; }));
+    var cardH=Math.max.apply(null, cards.map(function(card){ return card.getBoundingClientRect().height; }));
+    var plateBox=plate.getBoundingClientRect();
+    var wantCardTop=potBottom+8;
+    var wantPlateTop=wantCardTop+cardH+3;
+    var plateH=plateBox.height;
+    if(wantPlateTop+plateH>wrapBox.bottom-18){
+      wantPlateTop=wrapBox.bottom-18-plateH;
+      wantCardTop=Math.min(wantCardTop, wantPlateTop-3-cardH);
+    }
+    var heroShift=wantCardTop-cardTop;
+    if(Math.abs(heroShift)>0.5) hero.style.top=((parseFloat(hero.style.top)||0)+heroShift)+'px';
+    plateBox=plate.getBoundingClientRect();
+    cardTop=Math.min.apply(null, heroCardNodes(wrap).map(function(card){ return card.getBoundingClientRect().top; }));
+    potBottom=pot.getBoundingClientRect().bottom;
+    if(cardTop>=potBottom+5 && plateBox.top>=cardTop+cardH+1 && plateBox.bottom<=wrapBox.bottom-17) {
+      Array.prototype.forEach.call(wrap.querySelectorAll('.seat:not(.hero)'), function(seat){
+        var other=seat.querySelector('.plate');
+        if(!other) return;
+        var r=other.getBoundingClientRect(), b=pot.getBoundingClientRect();
+        if(!(r.left<b.right+4 && b.left<r.right+4 && r.top<b.bottom+4 && b.top<r.bottom+4)) return;
+        var left=parseFloat(seat.style.left)||0;
+        var dir=(r.left+r.right)/2 < (b.left+b.right)/2 ? -1 : 1;
+        var next=left+dir*Math.ceil(Math.min(r.right, b.right)-Math.max(r.left, b.left)+6);
+        var maxLeft=Math.max(2, wrap.clientWidth-(seat.offsetWidth||50)-2);
+        if(next>=2 && next<=maxLeft) seat.style.left=Math.round(next)+'px';
+      });
+      separatePlates(wrap);
+      shrinkBannerOffPlates(wrap);
+      fitResultBoxes();
+      return;
+    }
+    if(bw>11) wrap.style.setProperty('--bw', Math.max(11, Math.floor(bw-1))+'px');
+    else if(hw>11) wrap.style.setProperty('--hw', Math.max(11, Math.floor(hw-1))+'px');
+    else if(plateH>28){
+      plate.style.minHeight='28px';
+      plate.style.height='28px';
+      plate.style.paddingTop='0px';
+      plate.style.paddingBottom='0px';
+    } else return;
+  }
+}
+function placeHeroChipInGap(wrap){
+  var chip=wrap && wrap.querySelector(':scope > .chip[data-seat="0"]');
+  var pot=$('potBox');
+  var cards=wrap?heroCardNodes(wrap):[];
+  if(!chip || !pot || !cards.length) return;
+  var cardTop=Math.min.apply(null, cards.map(function(card){ return card.getBoundingClientRect().top; }));
+  var potBottom=pot.getBoundingClientRect().bottom;
+  if(cardTop-potBottom < (chip.offsetHeight||14)+4) return;
+  var wrapBox=wrap.getBoundingClientRect();
+  var line=chipBetLine(chip, wrap);
+  var felt=line.felt;
+  var y=((potBottom+cardTop)/2)-wrapBox.top;
+  var x=line.sx!=null ? line.sx+(felt.cx-line.sx)*(((y-line.sy)/((felt.cy-line.sy)||1))) : felt.cx;
+  chip.style.left=Math.round(x)+'px';
+  chip.style.top=Math.round(y)+'px';
+}
+function snapChipsToBetSpots(wrap){
+  if(!wrap) return;
+  var felt=feltEllipse(wrap);
+  var wrapBox=wrap.getBoundingClientRect();
+  Array.prototype.forEach.call(wrap.querySelectorAll(':scope > .chip[data-seat]'), function(chip){
+    if(chipSpotLegal(chip, wrap) && !chipHitsBoardOrPot(chip, 2)) return;
+    var origin={x:parseFloat(chip.style.left)||felt.cx, y:parseFloat(chip.style.top)||felt.cy};
+    var k=Number(chip.getAttribute('data-seat'));
+    var seat=wrap.querySelectorAll('.seat')[k];
+    var plate=seat && seat.querySelector('.plate');
+    var pr=plate?plate.getBoundingClientRect():null;
+    var sx=pr?pr.left-wrapBox.left+pr.width/2:felt.cx;
+    var sy=pr?pr.top-wrapBox.top+pr.height/2:felt.cy;
+    var dx=felt.cx-sx, dy=felt.cy-sy, len=Math.hypot(dx, dy)||1;
+    var ux=dx/len, uy=dy/len, px=-uy, py=ux;
+    var obstacles=[].slice.call(wrap.querySelectorAll('.seat .plate, .seat .tag, .seat .hole .card, #board, #potBox, :scope > .dbtn'));
+    var best=null, bestScore=1e9, step, side;
+    function consider(x, y, strict){
+      chip.style.left=Math.round(x)+'px';
+      chip.style.top=Math.round(y)+'px';
+      if(!chipSpotLegal(chip, wrap)) return;
+      if(chipHitsAny(chip, obstacles, 2) || chipHitsBoardOrPot(chip, 2) || chipHitsAny(chip, heroCardNodes(wrap), 4)) return;
+      var score=Math.hypot(x-origin.x, y-origin.y)+(strict?0:40);
+      if(score<bestScore){ bestScore=score; best={x:Math.round(x), y:Math.round(y)}; }
+    }
+    for(step=Math.max(8, len*0.06); step<=len*0.94; step+=2){
+      for(side=0; side<=20; side+=4){
+        var signs=side===0?[0]:[-1, 1];
+        for(var si=0; si<signs.length; si++) consider(sx+ux*step+px*side*signs[si], sy+uy*step+py*side*signs[si], true);
+      }
+    }
+    if(!best){
+      for(step=Math.max(8, len*0.06); step<=len*0.94; step+=2){
+        for(side=0; side<=20; side+=4){
+          var loose=side===0?[0]:[-1, 1];
+          for(var li=0; li<loose.length; li++) consider(sx+ux*step+px*side*loose[li], sy+uy*step+py*side*loose[li], false);
+        }
+      }
+    }
+    if(best){
+      chip.style.left=best.x+'px';
+      chip.style.top=best.y+'px';
+    } else {
+      chip.style.left=Math.round(origin.x)+'px';
+      chip.style.top=Math.round(origin.y)+'px';
+    }
+  });
+}
+function unstickChips(wrap){
+  if(!wrap) return;
+  var felt=feltEllipse(wrap);
+  var chips=[].slice.call(wrap.querySelectorAll(':scope > .chip'));
+  chips.forEach(function(chip){
+    var obstacles=[].slice.call(wrap.querySelectorAll('.seat .plate, .seat .tag, .seat .hole .card, #board, #potBox, :scope > .dbtn'));
+    var others=chips.filter(function(other){ return other!==chip; });
+    var guard=0;
+    while(guard++<16 && (chipHitsAny(chip, obstacles, 2) || chipHitsAny(chip, others, 2))){
+      var x=parseFloat(chip.style.left)||felt.cx;
+      var y=parseFloat(chip.style.top)||felt.cy;
+      if(!tryMoveChip(chip, wrap, x+(felt.cx-x)*0.18, y+(felt.cy-y)*0.18)) break;
+    }
+  });
+}
+function settleTable(wrap){
+  if(!wrap) return;
+  settleCenter(wrap);
+  separatePlates(wrap);
+  settleCenter(wrap);
+  parkChips(wrap);
+  clearHeroCardsFromPot(wrap);
+  parkChips(wrap);
+  clearDealerFromPlates(wrap);
+  parkChips(wrap);
+  clearChipsFromHeroCards(wrap);
+  parkChips(wrap);
+  if($('potBox') && $('potBox').classList.contains('result')){
+    clearBannerFromPlates(wrap);
+    separatePlates(wrap);
+    settleCenter(wrap);
+    separatePlates(wrap);
+    clearHeroCardsFromPot(wrap);
+    parkChips(wrap);
+    clearDealerFromPlates(wrap);
+    fitResultBoxes();
+    settleCenter(wrap);
+    separatePlates(wrap);
+    settleCenter(wrap);
+    parkChips(wrap);
+    clearDealerFromPlates(wrap);
+    fitResultBoxes();
+    fitHeroHand(wrap);
+  }
+  clearChipsFromHeroCards(wrap);
+  keepHeroCardsBelowBanner(wrap);
+  clearDealerFromPlates(wrap);
+  clearChipsFromHeroCards(wrap);
+  clearChipsFromBoard(wrap);
+  fitHeroHand(wrap);
+  clearFinalCollisions(wrap);
+  clearChipsFromBoard(wrap);
+  reserveHeroBetGap(wrap);
+  snapChipsToBetSpots(wrap);
+  liftPlatesOffRail(wrap);
+  easeSeatSpacing(wrap);
+  reserveHeroBetGap(wrap);
+  placeHeroChipInGap(wrap);
+  snapChipsToBetSpots(wrap);
+  keepBettingCardsClear(wrap);
+  placeHeroChipInGap(wrap);
+  clearResultStack(wrap);
+  separateChipStacks(wrap);
+  snapChipsToBetSpots(wrap);
+  clearChipsFromHeroCards(wrap);
+  clearDealerFromPlates(wrap);
+  keepDealerNearButton(wrap);
+  clearDealerFromPlates(wrap);
+  fitHeroHand(wrap);
+}
+function heroCardNodes(wrap){
+  return [].slice.call(wrap.querySelectorAll('.seat.hero .hole .card')).filter(function(card){
+    return card.getBoundingClientRect().height>1;
+  });
+}
+function boxesClash(a, b, pad){
+  pad=pad||0;
+  return a.width>1 && a.height>1 && b.width>1 && b.height>1 && a.left<b.right+pad && b.left<a.right+pad && a.top<b.bottom+pad && b.top<a.bottom+pad;
+}
+function heroCardsCrowded(wrap, pad){
+  var cards=heroCardNodes(wrap);
+  var pot=$('potBox'), board=$('board');
+  var i, j, cr;
+  for(i=0;i<cards.length;i++){
+    cr=cards[i].getBoundingClientRect();
+    if(pot && boxesClash(cr, pot.getBoundingClientRect(), pad)) return true;
+    if(board && board.querySelector('.card, .slot') && boxesClash(cr, board.getBoundingClientRect(), pad)) return true;
+    var plates=wrap.querySelectorAll('.seat:not(.hero) .plate, .seat:not(.hero) .tag');
+    for(j=0;j<plates.length;j++){
+      if(plates[j].classList.contains('tag') && !plates[j].textContent.trim()) continue;
+      if(boxesClash(cr, plates[j].getBoundingClientRect(), pad)) return true;
+    }
+  }
+  return false;
+}
+function moveSeatAwayFromHeroCards(wrap){
+  var cards=heroCardNodes(wrap);
+  if(!cards.length) return;
+  var hero=wrap.querySelector('.seat.hero');
+  var heroBox=hero.getBoundingClientRect();
+  var hx=(heroBox.left+heroBox.right)/2;
+  Array.prototype.forEach.call(wrap.querySelectorAll('.seat:not(.hero)'), function(seat){
+    var plate=seat.querySelector('.plate');
+    if(!plate) return;
+    var guard=0;
+    while(guard++<16){
+      var pr=plate.getBoundingClientRect();
+      var tag=seat.querySelector('.tag');
+      var hit=cards.some(function(card){ return boxesClash(card.getBoundingClientRect(), pr, 3); });
+      if(!hit && tag && tag.textContent.trim()) hit=cards.some(function(card){ return boxesClash(card.getBoundingClientRect(), tag.getBoundingClientRect(), 2); });
+      if(!hit) return;
+      var left=parseFloat(seat.style.left)||0;
+      var top=parseFloat(seat.style.top)||0;
+      var dir=((pr.left+pr.right)/2<hx)?-1:1;
+      var next=left+dir*4;
+      var maxLeft=Math.max(2, wrap.clientWidth-(seat.offsetWidth||plate.offsetWidth||50)-2);
+      if(next>=2 && next<=maxLeft) seat.style.left=Math.round(next)+'px';
+      else if(top>2) seat.style.top=Math.round(Math.max(2, top-3))+'px';
+      else return;
+    }
+  });
+}
+function fitShowdownStack(wrap){
+  if(!wrap || !$('potBox') || !$('potBox').classList.contains('result')) return;
+  var board=$('board'), pot=$('potBox'), hero=wrap.querySelector('.seat.hero');
+  var cards=heroCardNodes(wrap);
+  if(!board || !pot || !hero || !cards.length) return;
+  var guard=0;
+  while(guard++<10){
+    var wrapBox=wrap.getBoundingClientRect();
+    var topLimit=2;
+    Array.prototype.forEach.call(wrap.querySelectorAll('.seat:not(.hero) .plate, .seat:not(.hero) .hole .card'), function(bit){
+      var r=bit.getBoundingClientRect();
+      if(r.width<1 || r.height<1) return;
+      if((r.top+r.bottom)/2 < wrapBox.top+wrap.clientHeight*0.45) topLimit=Math.max(topLimit, r.bottom-wrapBox.top+3);
+    });
+    var plate=hero.querySelector('.plate');
+    var plateH=plate?plate.getBoundingClientRect().height:36;
+    var cardH=0;
+    cards.forEach(function(card){ cardH=Math.max(cardH, card.getBoundingClientRect().height); });
+    var bh=board.offsetHeight||18, ph=pot.offsetHeight||44;
+    var room=wrap.clientHeight-2-topLimit;
+    var cardTopNow=Math.min.apply(null, cards.map(function(card){ return card.getBoundingClientRect().top; }));
+    var gapNow=cardTopNow-pot.getBoundingClientRect().bottom;
+    if(gapNow>=6 && pot.getBoundingClientRect().top>=board.getBoundingClientRect().bottom+3 && board.getBoundingClientRect().top>=wrapBox.top+topLimit-1) break;
+    if(bh+4+ph+4+cardH+2+plateH<=room){
+      var boardTop=topLimit;
+      board.style.left=Math.round(wrap.clientWidth/2)+'px';
+      board.style.top=Math.round(boardTop+bh/2)+'px';
+      pot.style.left=Math.round(wrap.clientWidth/2)+'px';
+      pot.style.top=Math.round(boardTop+bh+4+ph/2)+'px';
+      var potBottom=pot.getBoundingClientRect().bottom;
+      var cardTop=Math.min.apply(null, cards.map(function(card){ return card.getBoundingClientRect().top; }));
+      if(cardTop<potBottom+6) hero.style.top=Math.round((parseFloat(hero.style.top)||0)+(potBottom+6-cardTop))+'px';
+      if(plate){
+        var plateBottom=plate.getBoundingClientRect().bottom;
+        if(plateBottom>wrapBox.bottom-19) hero.style.top=Math.round((parseFloat(hero.style.top)||0)-(plateBottom-wrapBox.bottom+19))+'px';
+      }
+      cardTop=Math.min.apply(null, cards.map(function(card){ return card.getBoundingClientRect().top; }));
+      if(cardTop>=pot.getBoundingClientRect().bottom+6) break;
+    }
+    var bw=parseFloat(getComputedStyle(wrap).getPropertyValue('--bw'))||16;
+    var hw=parseFloat(getComputedStyle(wrap).getPropertyValue('--hw'))||20;
+    if(hw>12) wrap.style.setProperty('--hw', Math.max(12, Math.floor(hw-1))+'px');
+    else if(bw>12) wrap.style.setProperty('--bw', Math.max(12, Math.floor(bw-1))+'px');
+    else break;
+  }
+  keepHeroCardsBelowBanner(wrap);
+  clearBannerFromPlates(wrap);
+  Array.prototype.forEach.call(wrap.querySelectorAll('.seat:not(.hero)'), function(seat){
+    var plate=seat.querySelector('.plate');
+    if(!plate) return;
+    var guard=0;
+    while(guard++<8){
+      var r=plate.getBoundingClientRect(), pr=pot.getBoundingClientRect();
+      var dx=Math.max(0, Math.max(r.left, pr.left)-Math.min(r.right, pr.right));
+      var dy=Math.max(0, Math.max(r.top, pr.top)-Math.min(r.bottom, pr.bottom));
+      var overlap=r.left<pr.right && pr.left<r.right && r.top<pr.bottom && pr.top<r.bottom;
+      if(!overlap && Math.hypot(dx, dy)>=8) return;
+      var left=parseFloat(seat.style.left)||0;
+      var dir=(r.left+r.right)/2 < (pr.left+pr.right)/2 ? -4 : 4;
+      var next=left+dir;
+      if(next<2 || next>wrap.clientWidth-(seat.offsetWidth||50)-2) return;
+      seat.style.left=Math.round(next)+'px';
+    }
+  });
+}
+function clearFinalCollisions(wrap){
+  if(!wrap) return;
+  var pass=0;
+  while(pass++<4){
+    moveSeatAwayFromHeroCards(wrap);
+    if($('potBox') && $('potBox').classList.contains('result')) fitShowdownStack(wrap);
+    else {
+      keepHeroCardsBelowBanner(wrap);
+      clearHeroCardsFromPot(wrap);
+    }
+    if(heroCardsCrowded(wrap, 2)){
+      var hw=parseFloat(getComputedStyle(wrap).getPropertyValue('--hw'))||20;
+      if(hw>14) wrap.style.setProperty('--hw', Math.max(14, Math.floor(hw-1))+'px');
+    }
+    clearDealerFromPlates(wrap);
+    parkChips(wrap);
+    clearChipsFromHeroCards(wrap);
+    clearDealerFromPlates(wrap);
+    if(!heroCardsCrowded(wrap, 2)) break;
+  }
+  moveSeatAwayFromHeroCards(wrap);
+  if($('potBox') && $('potBox').classList.contains('result')){
+    fitShowdownStack(wrap);
+    clearBannerFromPlates(wrap);
+    separatePlates(wrap);
+    shrinkBannerOffPlates(wrap);
+    separatePlates(wrap);
+    shrinkBannerOffPlates(wrap);
+    keepHeroCardsBelowBanner(wrap);
+  } else keepHeroCardsBelowBanner(wrap);
+  clearDealerFromPlates(wrap);
+  parkChips(wrap);
+  clearChipsFromHeroCards(wrap);
+  pushChipsOffHeroCards(wrap);
+  clearChipPlateGaps(wrap);
+  clearChipsFromBoard(wrap);
+  reserveHeroBetGap(wrap);
+  snapChipsToBetSpots(wrap);
+  liftPlatesOffRail(wrap);
+  easeSeatSpacing(wrap);
+  reserveHeroBetGap(wrap);
+  snapChipsToBetSpots(wrap);
+  keepBettingCardsClear(wrap);
+  placeHeroChipInGap(wrap);
+  clearResultStack(wrap);
+  separateChipStacks(wrap);
+  snapChipsToBetSpots(wrap);
+  clearChipsFromHeroCards(wrap);
+  clearDealerFromPlates(wrap);
+  keepDealerNearButton(wrap);
+  clearDealerFromPlates(wrap);
+}
+function reserveHeroBetGap(wrap){
+  var hero=wrap && wrap.querySelector('.seat.hero');
+  var pot=$('potBox'), board=$('board');
+  var chip=wrap && wrap.querySelector(':scope > .chip[data-seat="0"]');
+  if(!wrap || !hero || !pot || !board || !chip) return;
+  var need=Math.max(20, (chip.offsetHeight||16)+6);
+  var guard=0;
+  while(guard++<16){
+    var cards=heroCardNodes(wrap);
+    if(!cards.length) return;
+    var cardTop=Math.min.apply(null, cards.map(function(card){ return card.getBoundingClientRect().top; }));
+    var potBox=pot.getBoundingClientRect();
+    if(cardTop-potBox.bottom>=need) return;
+    var deficit=need-(cardTop-potBox.bottom);
+    var wrapBox=wrap.getBoundingClientRect();
+    var topLimit=wrapBox.top+3;
+    Array.prototype.forEach.call(wrap.querySelectorAll('.seat:not(.hero) .plate'), function(plate){
+      var r=plate.getBoundingClientRect();
+      if(r.height>1 && (r.top+r.bottom)/2<wrapBox.top+wrap.clientHeight*0.42) topLimit=Math.max(topLimit, r.bottom+3);
+    });
+    var boardBox=board.getBoundingClientRect();
+    var room=Math.max(0, boardBox.top-topLimit);
+    if(room>=1){
+      var shift=Math.max(1, Math.min(deficit, room, 8));
+      board.style.top=Math.round((parseFloat(board.style.top)||0)-shift)+'px';
+      pot.style.top=Math.round((parseFloat(pot.style.top)||0)-shift)+'px';
+      continue;
+    }
+    var hw=parseFloat(getComputedStyle(wrap).getPropertyValue('--hw'))||20;
+    if(hw>15){
+      wrap.style.setProperty('--hw', Math.max(15, Math.floor(hw-1))+'px');
+      continue;
+    }
+    var bw=parseFloat(getComputedStyle(wrap).getPropertyValue('--bw'))||18;
+    if(bw>16){
+      wrap.style.setProperty('--bw', Math.max(16, Math.floor(bw-1))+'px');
+      var bh=board.offsetHeight||18;
+      var boardTop=Math.max(topLimit-wrapBox.top, (parseFloat(board.style.top)||0)-bh/2-1);
+      board.style.top=Math.round(boardTop+bh/2)+'px';
+      pot.style.top=Math.round(boardTop+bh+4+(pot.offsetHeight||28)/2)+'px';
+      continue;
+    }
+    return;
+  }
+}
+function liftPlatesOffRail(wrap){
+  if(!wrap) return;
+  var limit=wrap.getBoundingClientRect().bottom-19;
+  Array.prototype.forEach.call(wrap.querySelectorAll('.seat'), function(seat){
+    var plate=seat.querySelector('.plate')||seat;
+    var r=plate.getBoundingClientRect();
+    if(r.height>1 && r.bottom>limit) seat.style.top=((parseFloat(seat.style.top)||0)-(r.bottom-limit))+'px';
+  });
+}
+function easeSeatSpacing(wrap){
+  if(!wrap) return;
+  var seats=[].slice.call(wrap.querySelectorAll('.seat'));
+  if(seats.length<3) return;
+  var guard=0;
+  while(guard++<16){
+    var box=wrap.getBoundingClientRect();
+    var cx=box.left+box.width/2, cy=box.top+box.height/2;
+    var pts=seats.map(function(seat){
+      var plate=seat.querySelector('.plate')||seat;
+      var r=plate.getBoundingClientRect();
+      return {seat:seat, x:(r.left+r.right)/2, y:(r.top+r.bottom)/2};
+    }).sort(function(a, b){ return Math.atan2(a.y-cy, a.x-cx)-Math.atan2(b.y-cy, b.x-cx); });
+    var gaps=[], i, maxI=0;
+    for(i=0;i<pts.length;i++){
+      var n=pts[(i+1)%pts.length];
+      gaps.push(Math.hypot(n.x-pts[i].x, n.y-pts[i].y));
+      if(gaps[i]>gaps[maxI]) maxI=i;
+    }
+    var minGap=Math.min.apply(null, gaps), maxGap=gaps[maxI];
+    if(!(minGap>0) || maxGap<=minGap*1.55) return;
+    var a=pts[maxI], b=pts[(maxI+1)%pts.length];
+    var dx=b.x-a.x, dy=b.y-a.y, len=Math.hypot(dx, dy)||1;
+    var aLeft=parseFloat(a.seat.style.left)||0, bLeft=parseFloat(b.seat.style.left)||0;
+    a.seat.style.left=Math.round(aLeft+dx/len*2)+'px';
+    b.seat.style.left=Math.round(bLeft-dx/len*2)+'px';
+  }
+}
+function chipHitsBoardOrPot(chip, pad){
+  var board=$('board'), pot=$('potBox'), nodes=[];
+  if(board) nodes.push(board);
+  if(pot) nodes.push(pot);
+  return chipHitsAny(chip, nodes, pad==null?4:pad);
+}
+function pushChipsOffHeroCards(wrap){
+  var cards=heroCardNodes(wrap);
+  if(!wrap || !cards.length) return;
+  var felt=feltEllipse(wrap);
+  var pot=$('potBox');
+  Array.prototype.forEach.call(wrap.querySelectorAll(':scope > .chip'), function(chip){
+    var guard=0;
+    while(guard++<18 && (chipHitsAny(chip, cards, 10) || (pot && chipHitsAny(chip, [pot], 4)))){
+      var x=parseFloat(chip.style.left)||felt.cx;
+      var y=parseFloat(chip.style.top)||felt.cy;
+      var dx=felt.cx-x, dy=felt.cy-y, len=Math.hypot(dx, dy)||1;
+      var nx=x+dx/len*3, ny=y+dy/len*3;
+      if(!tryMoveChip(chip, wrap, nx, ny) || chipHitsBoardOrPot(chip, 4)){
+        chip.style.left=Math.round(x)+'px';
+        chip.style.top=Math.round(y)+'px';
+        break;
+      }
+    }
+  });
+}
+function clearChipsFromBoard(wrap){
+  if(!wrap) return;
+  var felt=feltEllipse(wrap);
+  var wrapBox=wrap.getBoundingClientRect();
+  var chips=[].slice.call(wrap.querySelectorAll(':scope > .chip'));
+  chips.forEach(function(chip){
+    if(!chipHitsBoardOrPot(chip, 4) && !chipHitsAny(chip, heroCardNodes(wrap), 8)) return;
+    var origin={x:parseFloat(chip.style.left)||felt.cx, y:parseFloat(chip.style.top)||felt.cy};
+    var obstacles=[].slice.call(wrap.querySelectorAll('.seat .plate, .seat .tag, .seat .hole .card, #board, #potBox, :scope > .dbtn'));
+    var others=chips.filter(function(other){ return other!==chip; });
+    var k=Number(chip.getAttribute('data-seat'));
+    var seat=wrap.querySelectorAll('.seat')[k];
+    var plate=seat && seat.querySelector('.plate');
+    var pr=plate?plate.getBoundingClientRect():null;
+    var sx=pr?pr.left-wrapBox.left+pr.width/2:origin.x;
+    var sy=pr?pr.top-wrapBox.top+pr.height/2:origin.y;
+    var best=null, bestScore=1e9, step, side;
+    var dx=felt.cx-sx, dy=felt.cy-sy, len=Math.hypot(dx, dy)||1;
+    var ux=dx/len, uy=dy/len, px=-uy, py=ux;
+    function consider(x, y){
+      chip.style.left=Math.round(x)+'px';
+      chip.style.top=Math.round(y)+'px';
+      if(!chipSpotLegal(chip, wrap)) return;
+      if(chipHitsAny(chip, obstacles, 4) || chipHitsAny(chip, heroCardNodes(wrap), 8) || chipHitsAny(chip, others, 3)) return;
+      var score=Math.hypot(x-origin.x, y-origin.y);
+      if(score<bestScore){ bestScore=score; best={x:Math.round(x), y:Math.round(y)}; }
+    }
+    for(step=Math.max(10, len*0.1); step<=len*0.9; step+=2){
+      for(side=0; side<=16; side+=4){
+        var signs=side===0?[0]:[-1, 1];
+        for(var si=0; si<signs.length; si++) consider(sx+ux*step+px*side*signs[si], sy+uy*step+py*side*signs[si]);
+      }
+    }
+    if(best){
+      chip.style.left=best.x+'px';
+      chip.style.top=best.y+'px';
+    } else {
+      chip.style.left=Math.round(origin.x)+'px';
+      chip.style.top=Math.round(origin.y)+'px';
+    }
+  });
+}
+function keepHeroCardsBelowBanner(wrap){
+  var pot=$('potBox'), board=$('board'), hero=wrap && wrap.querySelector('.seat.hero');
+  if(!wrap || !pot || !hero) return;
+  var cards=[].slice.call(hero.querySelectorAll('.hole .card')).filter(function(card){ return card.getBoundingClientRect().height>1; });
+  if(!cards.length) return;
+  var guard=0;
+  while(guard++<12){
+    var potBox=pot.getBoundingClientRect();
+    var cardTop=Infinity;
+    cards.forEach(function(card){
+      var r=card.getBoundingClientRect();
+      if(r.height>1) cardTop=Math.min(cardTop, r.top);
+    });
+    if(!isFinite(cardTop) || cardTop>=potBox.bottom+6) return;
+    var need=potBox.bottom+6-cardTop;
+    var plate=hero.querySelector('.plate');
+    var wrapBox=wrap.getBoundingClientRect();
+    var plateBottom=plate?plate.getBoundingClientRect().bottom:wrapBox.bottom;
+    var slack=Math.max(0, wrapBox.bottom-19-plateBottom);
+    if(slack>0){
+      hero.style.top=((parseFloat(hero.style.top)||0)+Math.min(need, slack))+'px';
+      continue;
+    }
+    var topLimit=wrapBox.top+2;
+    Array.prototype.forEach.call(wrap.querySelectorAll('.seat:not(.hero) .plate'), function(other){
+      var r=other.getBoundingClientRect();
+      if(r.height>1 && (r.top+r.bottom)/2<wrapBox.top+wrap.clientHeight*0.46) topLimit=Math.max(topLimit, r.bottom+3);
+    });
+    var boardBox=board?board.getBoundingClientRect():null;
+    var room=boardBox?Math.max(0, boardBox.top-topLimit):0;
+    if(room<=0) return;
+    var shift=Math.min(need, room);
+    pot.style.top=Math.round((parseFloat(pot.style.top)||0)-shift)+'px';
+    if(board) board.style.top=Math.round((parseFloat(board.style.top)||0)-shift)+'px';
+  }
+}
+function clearChipsFromHeroCards(wrap){
+  if(!wrap) return;
+  var cards=[].slice.call(wrap.querySelectorAll('.seat.hero .hole .card')).filter(function(card){ return card.getBoundingClientRect().height>1; });
+  if(!cards.length) return;
+  var felt=feltEllipse(wrap);
+  Array.prototype.forEach.call(wrap.querySelectorAll(':scope > .chip'), function(chip){
+    var guard=0;
+    while(guard++<16 && chipHitsAny(chip, cards, 10)){
+      var cr=chip.getBoundingClientRect();
+      var cx=(cr.left+cr.right)/2, cy=(cr.top+cr.bottom)/2;
+      var nearest=cards[0].getBoundingClientRect(), best=1e9;
+      cards.forEach(function(card){
+        var r=card.getBoundingClientRect();
+        var d=Math.hypot((r.left+r.right)/2-cx, (r.top+r.bottom)/2-cy);
+        if(d<best){ best=d; nearest=r; }
+      });
+      var dx=cx-(nearest.left+nearest.right)/2, dy=cy-(nearest.top+nearest.bottom)/2;
+      if(Math.abs(dx)<2) dx=cx<felt.cx?-1:1;
+      var len=Math.hypot(dx, dy)||1;
+      var x=parseFloat(chip.style.left)||0, y=parseFloat(chip.style.top)||0;
+      if(!tryMoveChip(chip, wrap, x+dx/len*5, y+dy/len*3) || chipHitsBoardOrPot(chip, 4)){
+        chip.style.left=Math.round(x)+'px';
+        chip.style.top=Math.round(y)+'px';
+        break;
+      }
+    }
+  });
+}
+function fitHeroHand(wrap){
+  var hand=wrap && wrap.querySelector('.seat.hero .hero-hand');
+  if(!hand || !hand.textContent) return;
+  hand.style.fontSize='';
+  var size=parseFloat(getComputedStyle(hand).fontSize)||11;
+  var guard=0;
+  while(guard++<8 && hand.scrollWidth>hand.clientWidth+1 && size>8){
+    size-=0.5;
+    hand.style.fontSize=size+'px';
+  }
+}
+function clearChipsFromSeats(wrap){
+  var felt=feltEllipse(wrap);
+  var wrapBox=wrap.getBoundingClientRect();
+  var seats=[].slice.call(wrap.querySelectorAll('.seat'));
+  var obstacles=[].slice.call(wrap.querySelectorAll('.seat .plate, .seat .tag, .seat .hole .card, #board .card, #board .slot, #potBox'));
+  Array.prototype.forEach.call(wrap.querySelectorAll(':scope > .chip'), function(chip){
+    var others=[].slice.call(wrap.querySelectorAll(':scope > .chip')).filter(function(other){ return other!==chip; });
+    if(!chipHitsAny(chip, obstacles) && !chipHitsAny(chip, others)) return;
+    var k=Number(chip.getAttribute('data-seat'));
+    var seat=seats[k];
+    var plate=seat && seat.querySelector('.plate');
+    var pr=plate?plate.getBoundingClientRect():null;
+    var sx=pr?pr.left-wrapBox.left+pr.width/2:felt.cx;
+    var sy=pr?pr.top-wrapBox.top+pr.height/2:felt.cy;
+    var dx=felt.cx-sx, dy=felt.cy-sy, len=Math.hypot(dx, dy)||1;
+    var ux=dx/len, uy=dy/len, px=-uy, py=ux;
+    var start=Math.max(10, Math.hypot((parseFloat(chip.style.left)||sx)-sx, (parseFloat(chip.style.top)||sy)-sy));
+    var along, side, tx, ty, best=null;
+    for(along=start; along<=len-8; along+=2){
+      for(side=0; side<=12; side+=4){
+        var signs=side===0?[0]:[-1, 1];
+        for(var si=0; si<signs.length; si++){
+          tx=sx+ux*along+px*side*signs[si];
+          ty=sy+uy*along+py*side*signs[si];
+          chip.style.left=Math.round(tx)+'px';
+          chip.style.top=Math.round(ty)+'px';
+          if(!chipHitsAny(chip, obstacles) && !chipHitsAny(chip, others)){
+            best={x:tx, y:ty};
+            break;
+          }
+        }
+        if(best) break;
+      }
+      if(best) break;
+    }
+    if(best){
+      chip.style.left=Math.round(best.x)+'px';
+      chip.style.top=Math.round(best.y)+'px';
+    }
+  });
+}
+function separateChipStacks(wrap){
+  var chips=[].slice.call(wrap.querySelectorAll(':scope > .chip'));
+  var guard=0, i, j;
+  while(guard++<24){
+    var moved=false;
+    for(i=0;i<chips.length;i++) for(j=i+1;j<chips.length;j++){
+      var a=chips[i].getBoundingClientRect(), b=chips[j].getBoundingClientRect();
+      if(!(a.left<b.right+3 && b.left<a.right+3 && a.top<b.bottom+3 && b.top<a.bottom+3)) continue;
+      moved=true;
+      var ax=parseFloat(chips[i].style.left)||0, ay=parseFloat(chips[i].style.top)||0;
+      var bx=parseFloat(chips[j].style.left)||0, by=parseFloat(chips[j].style.top)||0;
+      var dx=bx-ax, dy=by-ay, len=Math.hypot(dx, dy);
+      if(len<1){ dx=1; dy=0; len=1; }
+      var need=Math.max(a.width, b.width)/2+Math.max(a.height, b.height)/2+4;
+      var push=Math.max(6, (need-len)/2+1);
+      chips[i].style.left=Math.round(ax-dx/len*push)+'px';
+      chips[i].style.top=Math.round(ay-dy/len*push)+'px';
+      chips[j].style.left=Math.round(bx+dx/len*push)+'px';
+      chips[j].style.top=Math.round(by+dy/len*push)+'px';
+    }
+    if(!moved) break;
+  }
+}
+function separatePlates(wrap){
+  var seats=Array.prototype.slice.call(wrap.querySelectorAll('.seat'));
+  var W=wrap.clientWidth, H=wrap.clientHeight;
+  var guard=0, a, b;
+  function place(seat, left, top){
+    var plate=seat.querySelector('.plate');
+    var w=(plate&&plate.offsetWidth)||seat.offsetWidth||50;
+    var h=(plate&&plate.offsetHeight)||40;
+    left=Math.min(Math.max(2, left), Math.max(2, W-w-2));
+    top=Math.min(Math.max(2, top), Math.max(2, H-h-19));
+    seat.style.left=left+'px';
+    seat.style.top=top+'px';
+  }
+  while(guard++<24){
+    var moved=false;
+    for(a=0;a<seats.length;a++) for(b=a+1;b<seats.length;b++){
+      var pa=seats[a].querySelector('.plate'), pb=seats[b].querySelector('.plate');
+      if(!pa||!pb) continue;
+      var ra=pa.getBoundingClientRect(), rb=pb.getBoundingClientRect();
+      if(!(ra.left<rb.right+2 && rb.left<ra.right+2 && ra.top<rb.bottom+2 && rb.top<ra.bottom+2)) continue;
+      var move=a===0?seats[b]:(b===0?seats[a]:((parseFloat(seats[a].style.left)||0)<(parseFloat(seats[b].style.left)||0)?seats[a]:seats[b]));
+      var stay=move===seats[a]?seats[b]:seats[a];
+      var mine=move.querySelector('.plate').getBoundingClientRect();
+      var other=stay.querySelector('.plate').getBoundingClientRect();
+      var left=parseFloat(move.style.left)||0, top=parseFloat(move.style.top)||0;
+      var mcx=(mine.left+mine.right)/2, mcy=(mine.top+mine.bottom)/2;
+      var ocx=(other.left+other.right)/2, ocy=(other.top+other.bottom)/2;
+      var overlapX=Math.max(0, Math.min(mine.right, other.right)-Math.max(mine.left, other.left));
+      var overlapY=Math.max(0, Math.min(mine.bottom, other.bottom)-Math.max(mine.top, other.top));
+      if(overlapX<=overlapY){
+        var dirX=mcx<ocx?-1:1;
+        var roomX=dirX<0?left-2:(W-(move.querySelector('.plate').offsetWidth||50)-2-left);
+        if(roomX>=overlapX+3) place(move, left+dirX*(overlapX+3), top);
+        else place(move, left, top+(mcy<ocy?-1:1)*(overlapY+3));
+      } else {
+        var dirY=mcy<ocy?-1:1;
+        place(move, left, top+dirY*(overlapY+3));
+      }
+      moved=true;
+    }
+    if(!moved) break;
+  }
+  var hero=seats[0] && seats[0].querySelector('.plate');
+  if(!hero) return;
+  var guardHero=0;
+  while(guardHero++<8){
+    var hp=hero.getBoundingClientRect(), shifted=false;
+    for(a=1;a<seats.length;a++){
+      var plate=seats[a].querySelector('.plate');
+      if(!plate) continue;
+      var rp=plate.getBoundingClientRect();
+      if(!(hp.left<rp.right+2 && rp.left<hp.right+2 && hp.top<rp.bottom+2 && rp.top<hp.bottom+2)) continue;
+      var left=parseFloat(seats[a].style.left)||0;
+      left += (rp.left+rp.right)/2 < (hp.left+hp.right)/2 ? -6 : 6;
+      place(seats[a], left, parseFloat(seats[a].style.top)||0);
+      shifted=true;
+    }
+    if(!shifted) break;
+  }
+}
+function clearHeroCardHits(wrap){
+  var cards=[].slice.call(wrap.querySelectorAll('.seat.hero .hole .card'));
+  if(!cards.length) return;
+  Array.prototype.forEach.call(wrap.querySelectorAll('.seat:not(.hero)'), function(seat){
+    var plate=seat.querySelector('.plate');
+    if(!plate) return;
+    var guard=0;
+    while(guard++<10){
+      var pr=plate.getBoundingClientRect(), hit=false;
+      cards.forEach(function(card){
+        var cr=card.getBoundingClientRect();
+        if(cr.width>1 && pr.left<cr.right+2 && cr.left<pr.right+2 && pr.top<cr.bottom+2 && cr.top<pr.bottom+2) hit=true;
+      });
+      if(!hit) return;
+      var left=parseFloat(seat.style.left)||0;
+      var hero=wrap.querySelector('.seat.hero .plate').getBoundingClientRect();
+      left+= (pr.left+pr.right)/2 < (hero.left+hero.right)/2 ? -5 : 5;
+      seat.style.left=Math.max(2, left)+'px';
+    }
+  });
+}
+function shrinkBannerOffPlates(wrap){
+  var pot=$('potBox');
+  if(!wrap || !pot || !pot.classList.contains('result')) return;
+  var band=pot.getBoundingClientRect();
+  var leftLimit=6, rightLimit=wrap.clientWidth-6;
+  Array.prototype.forEach.call(wrap.querySelectorAll('.seat:not(.hero) .plate, .seat:not(.hero) .hole .card'), function(bit){
+    var r=bit.getBoundingClientRect();
+    if(r.width<1 || r.height<1) return;
+    if(r.bottom<band.top-2 || r.top>band.bottom+2) return;
+    var mid=(r.left+r.right)/2;
+    if(mid < (band.left+band.right)/2) leftLimit=Math.max(leftLimit, r.right+8);
+    else rightLimit=Math.min(rightLimit, r.left-8);
+  });
+  var mid=wrap.clientWidth/2;
+  var half=Math.min(mid-leftLimit, rightLimit-mid);
+  var room=Math.floor(half*2);
+  if(room>=108 && (pot.offsetWidth>room+1 || band.left<mid-room/2-1 || band.right>mid+room/2+1)){
+    pot.style.width=room+'px';
+    pot.style.maxWidth=room+'px';
+    pot.style.left=Math.round(mid)+'px';
+    fitResultBoxes();
+  }
+}
+function clearBannerFromPlates(wrap){
+  var pot=$('potBox');
+  if(!pot || !pot.classList.contains('result')) return;
+  shrinkBannerOffPlates(wrap);
+  var guard=0;
+  while(guard++<16){
+    var pr=pot.getBoundingClientRect(), hit=false;
+    Array.prototype.forEach.call(wrap.querySelectorAll('.seat:not(.hero)'), function(seat){
+      var plate=seat.querySelector('.plate');
+      if(!plate) return;
+      var r=plate.getBoundingClientRect();
+      Array.prototype.forEach.call(seat.querySelectorAll('.hole .card'), function(card){
+        var cr=card.getBoundingClientRect();
+        if(cr.width<1||cr.height<1) return;
+        r={left:Math.min(r.left, cr.left), right:Math.max(r.right, cr.right), top:Math.min(r.top, cr.top), bottom:Math.max(r.bottom, cr.bottom)};
+      });
+      if(!(r.left<pr.right+8 && pr.left<r.right+8 && r.top<pr.bottom+8 && pr.top<r.bottom+8)) return;
+      hit=true;
+      var left=parseFloat(seat.style.left)||0;
+      var top=parseFloat(seat.style.top)||0;
+      var shift=(r.left+r.right)/2 < (pr.left+pr.right)/2 ? -8 : 8;
+      var next=left+shift;
+      if(next>=2 && next<=wrap.clientWidth-(plate.offsetWidth||50)-2) seat.style.left=next+'px';
+      else seat.style.top=Math.max(2, top+((r.top+r.bottom)/2 < (pr.top+pr.bottom)/2 ? -6 : 6))+'px';
+    });
+    if(!hit) break;
+  }
+  var band=pot.getBoundingClientRect();
+  var leftLimit=6, rightLimit=wrap.clientWidth-6;
+  Array.prototype.forEach.call(wrap.querySelectorAll('.seat:not(.hero) .plate, .seat:not(.hero) .hole .card'), function(bit){
+    var r=bit.getBoundingClientRect();
+    if(r.width<1 || r.height<1) return;
+    if(r.bottom<band.top-2 || r.top>band.bottom+2) return;
+    var mid=(r.left+r.right)/2;
+    if(mid < (band.left+band.right)/2) leftLimit=Math.max(leftLimit, r.right+8);
+    else rightLimit=Math.min(rightLimit, r.left-8);
+  });
+  var room=rightLimit-leftLimit;
+  if(room>=108 && pot.offsetWidth>room){
+    pot.style.width=Math.round(room)+'px';
+    pot.style.maxWidth=Math.round(room)+'px';
+    pot.style.left=Math.round(leftLimit+room/2)+'px';
+  }
+  var hero=wrap.querySelector('.seat.hero .plate');
+  if(hero){
+    var hr=hero.getBoundingClientRect(), pr=pot.getBoundingClientRect();
+    if(pr.bottom>hr.top-3){
+      var top=parseFloat(pot.style.top)||pr.top;
+      pot.style.top=Math.round(top-(pr.bottom-hr.top+4))+'px';
+    }
+  }
+  var board=$('board');
+  if(board){
+    var br=board.getBoundingClientRect(), pr2=pot.getBoundingClientRect();
+    if(br.bottom>pr2.top-3){
+      var boardTop=parseFloat(board.style.top)||br.top;
+      board.style.top=Math.round(boardTop-(br.bottom-pr2.top+4))+'px';
+    }
+  }
+  fitResultBoxes();
+}
+function clearChipsFromPot(wrap){
+  var pot=$('potBox');
+  if(!pot) return;
+  Array.prototype.forEach.call(wrap.querySelectorAll(':scope > .chip'), function(chip){
+    var guard=0;
+    while(guard++<10){
+      var cr=chip.getBoundingClientRect(), pr=pot.getBoundingClientRect();
+      if(!(cr.left<pr.right+2 && pr.left<cr.right+2 && cr.top<pr.bottom+2 && pr.top<cr.bottom+2)) return;
+      var x=parseFloat(chip.style.left)||0, y=parseFloat(chip.style.top)||0;
+      var obstacles=[].slice.call(wrap.querySelectorAll('.seat .plate, .seat .tag, .seat .hole .card, #potBox'));
+      var rad, ang, tx, ty, placed=false;
+      for(rad=3; rad<=22 && !placed; rad+=3){
+        for(ang=0; ang<12; ang++){
+          tx=x+Math.cos(ang*Math.PI/6)*rad;
+          ty=y+Math.sin(ang*Math.PI/6)*rad;
+          chip.style.left=Math.round(tx)+'px';
+          chip.style.top=Math.round(ty)+'px';
+          if(!chipHitsAny(chip, obstacles)){ placed=true; break; }
+        }
+      }
+      if(!placed){
+        chip.style.left=Math.round(x)+'px';
+        chip.style.top=Math.round(y-4)+'px';
+      }
+    }
+  });
 }
 function clearShowdownCards(wrap){
   if(!wrap||!wrap.classList.contains('showdown')) return;
@@ -1159,7 +2696,7 @@ function clearChipPlateGaps(wrap){
   function hitsPlate(el){
     var cr=el.getBoundingClientRect(), hit=false;
     Array.prototype.forEach.call(wrap.querySelectorAll('.seat .plate'), function(plate){
-      if(gapOf(cr, plate.getBoundingClientRect())<2) hit=true;
+      if(gapOf(cr, plate.getBoundingClientRect())<6) hit=true;
     });
     return hit;
   }
@@ -1168,17 +2705,17 @@ function clearChipPlateGaps(wrap){
     Array.prototype.forEach.call(wrap.querySelectorAll('#board, #potBox, .seat .hole .card'), function(bit){
       var br=bit.getBoundingClientRect();
       if(br.width<1 || br.height<1) return;
-      if(gapOf(cr, br)<2) hit=true;
+      if(gapOf(cr, br)<(bit.closest && bit.closest('.seat.hero')?10:4)) hit=true;
     });
     return hit;
   }
   Array.prototype.forEach.call(wrap.querySelectorAll(':scope > .chip[data-seat]'), function(el){
-    if(!hitsPlate(el)) return;
+    if(!hitsPlate(el) && !hitsFixed(el)) return;
     var x0=parseFloat(el.style.left)||0, y0=parseFloat(el.style.top)||0;
     var vx=felt.cx-x0, vy=felt.cy-y0, len=Math.hypot(vx, vy)||1;
     var ux=vx/len, uy=vy/len, px=-uy, py=ux;
     var step, side, moved=false;
-    for(step=2; step<=16 && !moved; step+=2){
+    for(step=2; step<=28 && !moved; step+=2){
       for(side=0; side<3 && !moved; side++){
         var ox=side===0?ux:side===1?px:-px;
         var oy=side===0?uy:side===1?py:-py;
@@ -1760,6 +3297,7 @@ function renderControls(){
     box.classList.add('idle');
     box.innerHTML=showdownSummaryHTML()+'<button type="button" class="abtn next" id="btnContinue">Continue</button>';
     $('btnContinue').onclick=dismissHold;
+    fitResultBoxes();
     return;
   }
   if(S.status==='next'){
@@ -1767,6 +3305,7 @@ function renderControls(){
     box.classList.add('idle');
     box.innerHTML=showdownSummaryHTML()+'<button type="button" class="abtn next" id="btnNext">Next hand</button>';
     $('btnNext').onclick=goNext;
+    fitResultBoxes();
     return;
   }
   prompt.textContent='';
@@ -1777,26 +3316,60 @@ function lockPage(){
   document.documentElement.scrollTop=0;
   document.body.scrollTop=0;
 }
+function visibleHeight(){
+  var vv=window.visualViewport;
+  var h=vv&&vv.height?vv.height:window.innerHeight;
+  return Math.round(h);
+}
+function syncAppHeight(){
+  var app=$('app'), h=visibleHeight();
+  if(app) app.style.height=h+'px';
+  return h;
+}
+function measureTallestPanel(){
+  var controls=$('controls');
+  if(!controls) return 252;
+  var probe=document.createElement('div');
+  var cs=getComputedStyle(controls);
+  probe.style.cssText='position:absolute;left:-9999px;top:0;visibility:hidden;width:'+Math.max(controls.clientWidth, 280)+'px;display:flex;flex-direction:column;gap:'+cs.gap+';padding:'+cs.padding+';box-sizing:border-box';
+  probe.innerHTML='<div class="quick one"><button type="button" class="abtn bet">3-bet $40</button></div>'+
+    '<div class="acts"><button type="button" class="abtn fold">Fold</button><button type="button" class="abtn call">Call $10</button></div>'+
+    '<div class="acts three"><button type="button" class="abtn bet">1/3 $18</button><button type="button" class="abtn bet">1/2 $22</button><button type="button" class="abtn bet">3/4 $28</button></div>'+
+    '<div class="acts"><button type="button" class="abtn bet">Pot $33</button><button type="button" class="abtn danger">All-in $200</button></div>'+
+    '<div class="custom"><input aria-label="Raise to"><button type="button">Go</button></div>';
+  document.body.appendChild(probe);
+  var h=Math.ceil(probe.getBoundingClientRect().height);
+  probe.remove();
+  return Math.max(h, 180);
+}
 function lockPlayFrame(force){
-  var play=$('play'), wrap=$('tableWrap'), controls=$('controls');
-  if(!play||play.classList.contains('hidden')||!wrap||!controls) return;
-  var key=window.innerWidth+'x'+window.innerHeight;
-  if(!force && lockPlayFrame.key===key && lockPlayFrame.h){
+  var play=$('play'), wrap=$('tableWrap'), controls=$('controls'), app=$('app');
+  if(!play||play.classList.contains('hidden')||!wrap||!controls||!app) return;
+  var vh=syncAppHeight();
+  var width=window.innerWidth;
+  if(!force && lockPlayFrame.h && lockPlayFrame.w===width && Math.abs(vh-(lockPlayFrame.vh||0))<=80){
     play.classList.add('framed');
-    play.style.setProperty('--table-h', lockPlayFrame.h+'px');
+    app.style.setProperty('--table-h', lockPlayFrame.h+'px');
+    wrap.classList.toggle('short', lockPlayFrame.h<230);
     return;
   }
-  var idle=controls.classList.contains('idle');
-  play.classList.remove('framed');
-  play.style.removeProperty('--table-h');
-  if(idle) controls.classList.remove('idle');
-  var h=wrap.clientHeight;
-  if(idle) controls.classList.add('idle');
+  var header=play.querySelector('header');
+  var ticker=$('ticker'), prompt=$('prompt'), err=$('err');
+  var panel=measureTallestPanel();
+  controls.style.minHeight=panel+'px';
+  var tickStyle=ticker?getComputedStyle(ticker):null;
+  var tickMargin=tickStyle?(parseFloat(tickStyle.marginTop)||0)+(parseFloat(tickStyle.marginBottom)||0):0;
+  var used=(header?header.offsetHeight:0)+(ticker?ticker.offsetHeight:0)+tickMargin+(prompt?prompt.offsetHeight:0)+(err?err.offsetHeight:0)+panel;
+  var appStyle=getComputedStyle(app);
+  var pad=(parseFloat(appStyle.paddingTop)||0)+(parseFloat(appStyle.paddingBottom)||0);
+  var h=Math.floor(app.clientHeight-pad-used);
   if(h<80) return;
-  lockPlayFrame.key=key;
+  lockPlayFrame.w=width;
+  lockPlayFrame.vh=vh;
   lockPlayFrame.h=h;
   play.classList.add('framed');
-  play.style.setProperty('--table-h', h+'px');
+  app.style.setProperty('--table-h', h+'px');
+  wrap.classList.toggle('short', h<230);
 }
 function renderPlay(){
   show('start', false); show('rebuyScreen', false); show('endScreen', false); show('play', true);
@@ -1846,14 +3419,20 @@ function renderEnd(){
     '<p data-export-status class="ok"></p>'+
     '<div class="row"><button type="button" class="hbtn primary" id="btnShare3">Export hand history</button><button type="button" class="hbtn" id="btnCopy3">Copy</button><button type="button" class="hbtn" id="btnNew">New session</button></div>'+
     '<textarea class="export" readonly spellcheck="false" aria-label="Hand history JSON" style="max-width:720px;min-height:180px"></textarea>'+
-    '<p><a href="../index.html">Back to cash rehearsal</a></p>';
+    '<p><a id="btnVegasHome" href="./">Back to Vegas setup</a></p>';
   fillExport(JSON.stringify(exp, null, 2));
   $('btnShare3').onclick=shareOrDownload;
   $('btnCopy3').onclick=function(){ copyText(exportText()); };
   $('btnNew').onclick=function(){
     if(!confirm('Start a new Vegas session? Export this one first if you still need it.')) return;
-    clearSave(); S=null; rng=null; showStart();
+    goVegasHome();
   };
+  $('btnVegasHome').onclick=function(ev){ ev.preventDefault(); goVegasHome(); };
+}
+function goVegasHome(){
+  clearSave();
+  S=null; rng=null;
+  location.href='./';
 }
 function clearHoldTimers(){
   if(holdTimer){ clearTimeout(holdTimer); holdTimer=null; }
@@ -2004,6 +3583,7 @@ function bind(){
   $('btnExport').onclick=openExport;
   $('btnCash').onclick=function(){
     if(S&&!S.complete&&!confirm('Leave this Vegas session? It stays saved on this device.')) return;
+    if(S&&S.complete){ goVegasHome(); return; }
     location.href='../index.html';
   };
   if($('room')) $('room').onchange=syncCustom;
@@ -2011,17 +3591,35 @@ function bind(){
   if(play) play.addEventListener('pointerdown', function(){ if(!motionOff()) finishAnims(); }, true);
   showStart();
   window.addEventListener('scroll', lockPage, {passive:true});
-  window.addEventListener('resize', function(){
+  function onViewportMaybeRelock(){
+    var vh=visibleHeight();
+    var width=window.innerWidth;
+    if(lockPlayFrame.h && lockPlayFrame.w===width && Math.abs(vh-(lockPlayFrame.vh||0))<=80) return;
     var wrap=$('tableWrap');
     if(wrap) wrap.classList.remove('tight');
-    lockPlayFrame.key='';
+    lockPlayFrame.h=0;
     if(S && $('play') && !$('play').classList.contains('hidden')){
       renderControls();
       lockPlayFrame(true);
       renderTable();
     }
+  }
+  window.addEventListener('resize', onViewportMaybeRelock);
+  window.addEventListener('orientationchange', function(){
+    lockPlayFrame.h=0;
+    onViewportMaybeRelock();
   });
+  if(window.visualViewport) window.visualViewport.addEventListener('resize', onViewportMaybeRelock);
 }
+window.__fitVegasResults=fitResultBoxes;
+window.__clearVegasResult=function(){
+  var wrap=$('tableWrap');
+  if(!wrap) return;
+  fitResultBoxes();
+  settleTable(wrap);
+  fitResultBoxes();
+  settleTable(wrap);
+};
 if(document.readyState==='loading') document.addEventListener('DOMContentLoaded', bind);
 else bind();
 
