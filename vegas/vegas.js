@@ -639,11 +639,69 @@ function heroAct(S, rng, action){
     });
     S.pendingSnapshot=null;
   }
+  var folded=hero(st);
+  if(folded && folded.folded && st.phase!=='done'){
+    S.status='watch';
+    S.pendingSnapshot=null;
+    return S;
+  }
   var stop=function(s){ return s.phase==='betting'&&s.players[s.toAct]&&s.players[s.toAct].name==='Max'; };
   var how=runUntil(S, st, rng, stop);
   if(how==='stuck') throw new Error('Hand stuck after Max acted');
   if(how==='pause'){ capturePending(S, st); S.status='hero'; return S; }
   return finishHand(S, st, rng);
+}
+function stepWatch(S, rng){
+  rng=rng||S._rng;
+  if(!S || S.status!=='watch') throw new Error('No folded hand to watch');
+  var st=S.table;
+  if(st.phase==='betting'){
+    var i=st.toAct;
+    if(i<0||!st.players[i]) st.phase='roundEnd';
+    else {
+      var L=E.legal(st, i), a=null;
+      try { a=AI.decide(st, i, rng, {types:typesMap(S), bb:st.bbAmt}); } catch(e){ a=null; }
+      if(!a) a=L.toCall>0?{type:'fold'}:{type:'check'};
+      if(a.type==='raise'){
+        if(!L.canRaise) a=L.toCall>0?{type:'call'}:{type:'check'};
+        else {
+          if(a.to==null) a.to=L.maxTo;
+          a.to=E.r10(a.to);
+          if(a.to>L.maxTo) a.to=L.maxTo;
+          if(a.to<L.minTo) a.to=Math.min(L.maxTo, L.minTo);
+        }
+      }
+      try { E.act(st, i, a); }
+      catch(e1){
+        try { E.act(st, i, L.canCheck?{type:'check'}:{type:'fold'}); }
+        catch(e2){ S.stuck=true; throw new Error('Hand stuck after Max folded'); }
+      }
+    }
+  } else if(st.phase==='roundEnd'){
+    try {
+      var boardBefore=st.board.length;
+      E.proceed(st);
+      if(st.runout){
+        S.sawRunout=true;
+        if(S.runoutFrom==null) S.runoutFrom=boardBefore;
+      }
+    } catch(e3){ S.stuck=true; throw new Error('Hand stuck after Max folded'); }
+  }
+  if(st.phase==='done') return finishHand(S, st, rng);
+  var h=hero(st);
+  if(h && !h.folded && st.phase==='betting' && st.players[st.toAct] && st.players[st.toAct].name==='Max'){
+    capturePending(S, st);
+    S.status='hero';
+    return S;
+  }
+  S.status='watch';
+  return S;
+}
+function finishWatch(S, rng){
+  rng=rng||S._rng;
+  var guard=0;
+  while(S && S.status==='watch' && guard++<800) stepWatch(S, rng);
+  return S;
 }
 function nextHand(S, rng){
   rng=rng||S._rng;
@@ -669,7 +727,7 @@ function rebuy(S, rng){
   return openHand(S, rng);
 }
 function cashOut(S){
-  if(S.status!=='rebuy'&&S.status!=='next'&&S.status!=='hero') throw new Error('Cannot cash out now');
+  if(S.status!=='rebuy'&&S.status!=='next'&&S.status!=='hero'&&S.status!=='watch') throw new Error('Cannot cash out now');
   S.status='complete'; S.complete=true; S.reason=S.status==='complete'?'cash-out':(hero(S.table).stack<=0?'busted':'cash-out');
   S.reason=hero(S.table)&&hero(S.table).stack<=0?'busted':'cash-out';
   return S;
@@ -905,6 +963,7 @@ function playOut(S, rng, heroDecide){
   while(!S.complete&&guard++<4000){
     if(S.awaitingContinue){ releaseHold(S, rng); continue; }
     if(S.status==='complete') break;
+    if(S.status==='watch'){ finishWatch(S, rng); continue; }
     if(S.status==='hero'){
       var st=S.table;
       var a=heroDecide?heroDecide(st, rng):AI.decide(st, st.toAct, rng, {types:typesMap(S)});
@@ -924,7 +983,7 @@ var api={
   mixTypes:mixTypes, drawCast:drawCast, pronouns:pronouns, nameFitsGender:nameFitsGender,
   isolationBb:isolationBb, squeezeMultiple:squeezeMultiple, threeBetMultiple:threeBetMultiple,
   rakeOn:rakeOn, dropOn:dropOn, quickSizes:quickSizes, widget:widget,
-  createSession:createSession, heroAct:heroAct, nextHand:nextHand, rebuy:rebuy, cashOut:cashOut, releaseHold:releaseHold,
+  createSession:createSession, heroAct:heroAct, stepWatch:stepWatch, finishWatch:finishWatch, nextHand:nextHand, rebuy:rebuy, cashOut:cashOut, releaseHold:releaseHold,
   buildExport:buildExport, exportFilename:exportFilename, publicView:publicView, playOut:playOut
 };
 if(typeof module!=='undefined'&&module.exports) module.exports=api;

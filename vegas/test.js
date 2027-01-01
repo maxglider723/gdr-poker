@@ -341,7 +341,7 @@ var session=fs.readFileSync(path.join(__dirname, '..', 'session.json'), 'utf8');
 check(session.indexOf('next_session')>=0, 'shared counter file untouched in content shape');
 var sw=fs.readFileSync(path.join(__dirname, '..', 'sw.js'), 'utf8');
 check(sw.indexOf('vegas')>=0, 'service worker knows vegas');
-check(sw.indexOf('gdr-shell-v23')>=0, 'service worker cache version was bumped');
+check(sw.indexOf('gdr-shell-v24')>=0, 'service worker cache version was bumped');
 var vegasHtml=fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
 var vegasUi=fs.readFileSync(path.join(__dirname, 'ui.js'), 'utf8');
 check(vegasHtml.indexOf('radial-gradient(1200px 500px at 50% -10%')<0, 'top page gradient is gone');
@@ -364,7 +364,28 @@ check(vegasUi.indexOf('visualViewport')>=0 && vegasUi.indexOf('measureTallestPan
 check(vegasHtml.indexOf('#ticker{')>=0 && vegasHtml.indexOf('height:38px')>=0, 'table talk log keeps a fixed height');
 check(vegasUi.indexOf('function wholeDollars')>=0, 'table log shows whole dollars');
 check(vegasUi.indexOf('plate show')>=0, 'showdown cards render inside the seat plate');
-check(vegasUi.indexOf("href=\"./\">Back to Vegas setup")>=0 && vegasUi.indexOf('function goVegasHome')>=0, 'finished sessions return to the Vegas setup screen');
+check(vegasUi.indexOf("href=\"./\">Back to Vegas setup")>=0 && vegasUi.indexOf('function goVegasHome')>=0 && vegasUi.indexOf("location.href='../index.html'")<0 && vegasUi.indexOf('function vegasSetupUrl')>=0, 'finished sessions return to the Vegas setup screen');
+check(vegasUi.indexOf("var hc=(p.hole&&p.hole.length)")>=0 && vegasHtml.indexOf('.seat.hero.folded .hole .card')>=0, 'folded hero cards stay visible and dimmed');
+(function(){
+  var rng=G.makeRng(19);
+  var S=G.createSession({rng:rng, seed:19, sessionNumber:1, session:'001', stakes:'1/2', bb:200, sb:100, buyin:30000, handLimit:8, seats:9, room:'aria'});
+  var guard=0;
+  while(S.status==='hero' && guard++<12){
+    var L=E.legal(S.table, S.table.toAct);
+    if(L.toCall>0){ G.heroAct(S, rng, 'fold'); break; }
+    G.heroAct(S, rng, 'check');
+  }
+  if(S.status==='watch'){
+    var hero=S.table.players.filter(function(p){ return p.name==='Max'; })[0];
+    check(hero.folded && hero.hole && hero.hole.length===2, 'fold keeps hero hole cards');
+    G.stepWatch(S, rng);
+    check(S.status==='watch' || S.table.phase==='done' || S.awaitingContinue, 'folded hand can advance one opponent action');
+    G.finishWatch(S, rng);
+    check(S.table.phase==='done', 'skip to end finishes a folded hand');
+    var winners=(S.table.result && S.table.result.winners)||[];
+    check(winners.indexOf(hero.i)<0, 'folded hero is not awarded the pot');
+  } else check(S.table.phase==='done' || S.status!=='hero', 'fold either ends the hand or starts the watch');
+})();
 check(vegasUi.indexOf('function fitResultBoxes')>=0 && vegasUi.indexOf('shortBannerText')>=0, 'long result text is fitted inside the banner and summary');
 check(sw.indexOf('/vegas(\\/|$)/')>=0 && sw.indexOf("scoped('./vegas/index.html')")>=0, 'vegas offline fallback serves the vegas page');
 check(vegasUi.indexOf('function bannerText')>=0 && vegasUi.indexOf('Split')>=0, 'result banner uses a short whole-dollar line');
