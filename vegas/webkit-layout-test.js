@@ -265,6 +265,115 @@ async function runNavCase(browser, base){
   return '';
 }
 
+async function runTapCase(browser, base){
+  var context=await browser.newContext({viewport:{width:390, height:664}, deviceScaleFactor:2, isMobile:true, hasTouch:true});
+  var page=await context.newPage();
+  page.on('dialog', function(dialog){ dialog.accept(); });
+  await page.goto(base+'/vegas/', {waitUntil:'networkidle'});
+  await page.evaluate(function(){ localStorage.clear(); });
+  await page.reload({waitUntil:'networkidle'});
+  await page.fill('#hands', '8');
+  await page.tap('#btnStart');
+  await page.waitForSelector('#tableWrap .seat');
+  var guard=0, sawNext=false;
+  while(guard++<400){
+    var st=await page.evaluate(function(){
+      var meta=(document.getElementById('meta')||{}).innerText||'';
+      return {
+        next:!!document.getElementById('btnNext'),
+        cont:!!document.getElementById('btnContinue'),
+        hand:meta,
+        rebuy:!document.getElementById('rebuyScreen').classList.contains('hidden'),
+        end:!document.getElementById('endScreen').classList.contains('hidden')
+      };
+    });
+    if(st.next){
+      var before=st.hand;
+      await page.tap('#btnNext');
+      await page.waitForTimeout(250);
+      var after=await page.evaluate(function(){
+        var meta=(document.getElementById('meta')||{}).innerText||'';
+        return {
+          next:!!document.getElementById('btnNext'),
+          cont:!!document.getElementById('btnContinue'),
+          hand:meta,
+          rebuy:!document.getElementById('rebuyScreen').classList.contains('hidden'),
+          end:!document.getElementById('endScreen').classList.contains('hidden'),
+          hero:!!document.querySelector('#controls [data-act]')
+        };
+      });
+      if(after.next || after.cont) { await context.close(); return 'one Next hand tap did not advance'; }
+      if(!after.rebuy && !after.end && after.hand===before && !after.hero) { await context.close(); return 'one Next hand tap left the finished hand on screen'; }
+      sawNext=true;
+      break;
+    }
+    if(st.rebuy){
+      await page.tap('#btnRebuy');
+      await page.waitForTimeout(200);
+      continue;
+    }
+    if(st.end) break;
+    if(st.cont) await page.tap('#btnContinue');
+    else await page.evaluate(function(){
+      var buttons=[].slice.call(document.querySelectorAll('#controls [data-act]'));
+      var call=buttons.filter(function(b){ var a=b.getAttribute('data-act'); return (a==='call'||a==='check') && !b.disabled; })[0];
+      if(call) call.click();
+      else { var any=buttons.filter(function(b){ return !b.disabled; })[0]; if(any) any.click(); }
+    });
+    await page.waitForTimeout(40);
+  }
+  if(!sawNext) { await context.close(); return 'never reached a Next hand button'; }
+
+  guard=0;
+  while(guard++<260){
+    var endState=await page.evaluate(function(){
+      return {
+        rebuy:!document.getElementById('rebuyScreen').classList.contains('hidden'),
+        end:!document.getElementById('endScreen').classList.contains('hidden'),
+        next:!!document.getElementById('btnNext'),
+        cont:!!document.getElementById('btnContinue')
+      };
+    });
+    if(endState.rebuy || endState.end) break;
+    if(endState.next) await page.tap('#btnNext');
+    else if(endState.cont) await page.tap('#btnContinue');
+    else await page.evaluate(function(){
+      var allin=[].slice.call(document.querySelectorAll('#controls [data-act]')).filter(function(b){ return b.getAttribute('data-act')==='allin' && !b.disabled; })[0];
+      if(allin){ allin.click(); return; }
+      var buttons=[].slice.call(document.querySelectorAll('#controls [data-act]'));
+      var call=buttons.filter(function(b){ var a=b.getAttribute('data-act'); return (a==='call'||a==='check') && !b.disabled; })[0];
+      if(call) call.click();
+      else { var any=buttons.filter(function(b){ return !b.disabled; })[0]; if(any) any.click(); }
+    });
+    await page.waitForTimeout(15);
+  }
+  var onRebuy=await page.evaluate(function(){ return !document.getElementById('rebuyScreen').classList.contains('hidden'); });
+  if(onRebuy){
+    await page.tap('#btnExportR');
+    await page.waitForTimeout(150);
+    var sheet=await page.evaluate(function(){ return !document.getElementById('exportSheet').classList.contains('hidden'); });
+    if(!sheet) { await context.close(); return 'one Export tap did not open the hand history'; }
+    await page.tap('#btnCloseExport');
+    await page.waitForTimeout(100);
+    await page.tap('#btnCashOut');
+    await page.waitForTimeout(200);
+  }
+  var onEnd=await page.evaluate(function(){ return !document.getElementById('endScreen').classList.contains('hidden'); });
+  if(!onEnd) { await context.close(); return 'session did not reach the summary after one-tap advances'; }
+  await page.tap('#btnSelect3');
+  var selected=await page.evaluate(function(){
+    var ta=document.querySelector('#endScreen textarea.export');
+    return !!(ta && ta.value && ta.selectionEnd>ta.selectionStart);
+  });
+  if(!selected) { await context.close(); return 'one Select JSON tap did not select the export'; }
+  await page.tap('#btnVegasHome');
+  await page.waitForSelector('#btnStart');
+  var home=await page.evaluate(function(){ return !document.getElementById('start').classList.contains('hidden'); });
+  await context.close();
+  if(!home) return 'one Back to Vegas setup tap did not open setup';
+  return '';
+}
+
 async function main(){
   var pw=loadPlaywright();
   if(!pw){
@@ -315,6 +424,13 @@ async function main(){
     await navBrowser.close();
     if(navProblem){ fail++; console.error('FAIL: '+navProblem); }
     else console.log('vegas end navigation ok');
+    var tapBrowser=await pw.webkit.launch({headless:true});
+    var tapProblem='';
+    try{ tapProblem=await runTapCase(tapBrowser, 'http://127.0.0.1:'+hosted.port); }
+    catch(err4){ tapProblem=String(err4 && err4.message || err4); }
+    await tapBrowser.close();
+    if(tapProblem){ fail++; console.error('FAIL: '+tapProblem); }
+    else console.log('vegas one-tap advance ok');
   } finally {
     hosted.server.close();
   }

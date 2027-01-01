@@ -77,6 +77,18 @@ function handName(score){
     default: return RN[k[0]]+'-high';
   }
 }
+function shortHandLabel(score){
+  var d=decode(score), k=d.ks;
+  if(d.cat===8) return k[0]===12?'Royal flush':'Straight flush';
+  if(d.cat===7) return 'Quads';
+  if(d.cat===6) return 'Full house';
+  if(d.cat===5) return 'Flush';
+  if(d.cat===4) return 'Straight';
+  if(d.cat===3) return 'Trips';
+  if(d.cat===2) return 'Two pair';
+  if(d.cat===1) return 'Pair';
+  return 'High card';
+}
 function decideIdx(score, rivals){
   var d=decode(score), at=-1;
   (rivals||[]).forEach(function(rv){
@@ -467,7 +479,7 @@ var api={
   RANKS:RANKS, SUITS:SUITS, SYM:SYM, RN:RN, RNP:RNP,
   rankOf:rankOf, suitOf:suitOf, cardStr:cardStr, cardPretty:cardPretty, parseCard:parseCard,
   r10:r10, hhMoney:hhMoney, chipText:chipText, bbText:bbText,
-  evalHand:evalHand, handName:handName, decode:decode, spokenHand:spokenHand, winSentence:winSentence,
+  evalHand:evalHand, handName:handName, shortHandLabel:shortHandLabel, decode:decode, spokenHand:spokenHand, winSentence:winSentence,
   shuffledDeck:shuffledDeck, newTable:newTable, newPlayer:newPlayer, setBlinds:setBlinds, reindex:reindex,
   startHand:startHand, legal:legal, act:act, proceed:proceed, potTotal:potTotal, betsTotal:betsTotal,
   chipTotal:chipTotal, computePots:computePots, inPlay:inPlay, actionable:actionable, isLive:isLive,

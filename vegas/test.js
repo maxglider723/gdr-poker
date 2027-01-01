@@ -24,6 +24,35 @@ function eq(a, b, msg){ check(a===b, (msg||'')+' expected '+b+' got '+a); }
   eq(nine.join(','), 'BTN,SB,BB,UTG,UTG1,MP,LJ,HJ,CO', '9-handed positions are unique');
   eq(ten.join(','), 'BTN,SB,BB,UTG,UTG1,UTG2,MP,LJ,HJ,CO', '10-handed positions are unique');
 })();
+(function(){
+  function cards(list){ return list.map(function(s){ return E.parseCard(s); }); }
+  function labelFor(list){
+    var score=E.evalHand(cards(list));
+    return {name:E.handName(score), spoken:E.spokenHand(score, []), short:E.shortHandLabel(score), cat:E.decode(score).cat};
+  }
+  var cases=[
+    {cards:['As','Jh','Jc','4c','2h','8h','4d'], want:'Two pair', word:/fours/i, cat:2, title:'two pair jacks and fours'},
+    {cards:['4s','4h','Kd','Kc','4d','2c','9s'], want:'Full house', word:/fours/i, cat:6, title:'full house fours full of kings'},
+    {cards:['4s','Ah','4c','9d','2h','8s','Kd'], want:'Pair', word:/fours/i, cat:1, title:'pair of fours'},
+    {cards:['3s','3h','6c','6d','Ah','9s','2c'], want:'Two pair', word:/threes|sixes/i, cat:2, title:'two pair sixes and threes'},
+    {cards:['6s','6h','6d','3c','3d','As','9h'], want:'Full house', word:/sixes|threes/i, cat:6, title:'full house sixes full of threes'},
+    {cards:['3c','Ad','3h','8s','2d','9c','Kh'], want:'Pair', word:/threes/i, cat:1, title:'pair of threes'},
+    {cards:['7s','3d','5c','Td','Qh','3h','2d'], want:'Pair', word:/pair of threes/i, cat:1, title:'Pete pair of threes', name:'Pair of Threes'},
+    {cards:['Qs','3c','Qh','3h','5c','Td','2d'], want:'Two pair', word:/queens and threes/i, cat:2, title:'two pair queens and threes', name:'Two Pair, Queens and Threes'},
+    {cards:['6c','Ah','6d','Ts','2h','9s','Kd'], want:'Pair', word:/sixes/i, cat:1, title:'pair of sixes'},
+    {cards:['As','Ah','Ad','Ac','2c','3d','9h'], want:'Quads', word:/four of a kind|aces/i, cat:7, title:'quad aces stay quads'},
+    {cards:['As','Ks','Qs','Js','Ts','2h','3d'], want:'Royal flush', word:/royal/i, cat:8, title:'royal flush'},
+    {cards:['9s','8s','7s','6s','5s','Ah','2d'], want:'Straight flush', word:/straight flush/i, cat:8, title:'straight flush'},
+    {cards:['Ah','Kd','Qc','Js','9h','2c','3d'], want:'High card', word:/high/i, cat:0, title:'ace high'}
+  ];
+  cases.forEach(function(c){
+    var got=labelFor(c.cards);
+    check(c.word.test(got.name+' '+got.spoken), c.title+' description mentions the rank word: '+got.name+' / '+got.spoken);
+    if(c.name) eq(got.name, c.name, c.title+' hand description');
+    eq(got.cat, c.cat, c.title+' evaluator category');
+    eq(got.short, c.want, c.title+' short banner label');
+  });
+})();
 eq(G.isolationBb('ip', 1), 5, 'IP iso 1 limper');
 eq(G.isolationBb('ip', 3), 7, 'IP iso 3 limpers');
 eq(G.isolationBb('sb', 2), 7, 'SB iso 2 limpers');
@@ -312,7 +341,7 @@ var session=fs.readFileSync(path.join(__dirname, '..', 'session.json'), 'utf8');
 check(session.indexOf('next_session')>=0, 'shared counter file untouched in content shape');
 var sw=fs.readFileSync(path.join(__dirname, '..', 'sw.js'), 'utf8');
 check(sw.indexOf('vegas')>=0, 'service worker knows vegas');
-check(sw.indexOf('gdr-shell-v22')>=0, 'service worker cache version was bumped');
+check(sw.indexOf('gdr-shell-v23')>=0, 'service worker cache version was bumped');
 var vegasHtml=fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
 var vegasUi=fs.readFileSync(path.join(__dirname, 'ui.js'), 'utf8');
 check(vegasHtml.indexOf('radial-gradient(1200px 500px at 50% -10%')<0, 'top page gradient is gone');
@@ -339,6 +368,7 @@ check(vegasUi.indexOf("href=\"./\">Back to Vegas setup")>=0 && vegasUi.indexOf('
 check(vegasUi.indexOf('function fitResultBoxes')>=0 && vegasUi.indexOf('shortBannerText')>=0, 'long result text is fitted inside the banner and summary');
 check(sw.indexOf('/vegas(\\/|$)/')>=0 && sw.indexOf("scoped('./vegas/index.html')")>=0, 'vegas offline fallback serves the vegas page');
 check(vegasUi.indexOf('function bannerText')>=0 && vegasUi.indexOf('Split')>=0, 'result banner uses a short whole-dollar line');
+check(vegasUi.indexOf('E.shortHandLabel')>=0 && vegasUi.indexOf('/four/i')<0 && vegasUi.indexOf('/three/i')<0, 'short banner label comes from the evaluator category');
 check(vegasUi.indexOf('preventScroll:true')>=0, 'focus calls do not scroll the page');
 check(vegasUi.indexOf('scrollIntoView')<0, 'play UI does not call scrollIntoView');
 check(sw.indexOf("cache:'no-cache'")>=0, 'app code is revalidated with the network');
