@@ -200,18 +200,10 @@ function bannerText(st){
   for(hi=0;hi<handBits.length;hi++) if(uniq.indexOf(handBits[hi])<0) uniq.push(handBits[hi]);
   return parts.join(' · ')+(uniq.length?' · '+uniq.join(' · '):'');
 }
-function shortHand(score){
-  var name=(score&&score.name)||compactHand(score)||'';
-  name=String(name).replace(/^a |^an /i,'');
-  if(/full house/i.test(name)) return 'Full house';
-  if(/straight flush/i.test(name)) return 'Straight flush';
-  if(/four/i.test(name)) return 'Quads';
-  if(/flush/i.test(name)) return 'Flush';
-  if(/straight/i.test(name)) return 'Straight';
-  if(/three/i.test(name)) return 'Trips';
-  if(/two pair/i.test(name)) return 'Two pair';
-  if(/pair/i.test(name)) return 'Pair';
-  return name.split(',')[0]||'Hand';
+function shortHand(hand){
+  var score=hand && typeof hand.score==='number' ? hand.score : (typeof hand==='number' ? hand : null);
+  if(score==null) return 'Hand';
+  return E.shortHandLabel(score);
 }
 function shortBannerText(st){
   var res=st&&st.result;
@@ -585,6 +577,55 @@ function clearDealerFromPlates(wrap){
   var rail=wrap.getBoundingClientRect().bottom-19;
   var placed=dealer.getBoundingClientRect();
   if(placed.bottom>rail) dealer.style.top=Math.round((parseFloat(dealer.style.top)||0)-(placed.bottom-rail))+'px';
+}
+function keepDealerOnFelt(wrap){
+  var dealer=wrap && wrap.querySelector(':scope > .dbtn');
+  if(!dealer) return;
+  var feltEl=document.getElementById('felt');
+  if(!feltEl) return;
+  var felt=feltEl.getBoundingClientRect();
+  var puck=dealer.getBoundingClientRect();
+  var chipHit=false;
+  Array.prototype.forEach.call(wrap.querySelectorAll(':scope > .chip'), function(chip){
+    var cr=chip.getBoundingClientRect();
+    if(puck.left<cr.right-1 && cr.left<puck.right-1 && puck.top<cr.bottom-1 && cr.top<puck.bottom-1) chipHit=true;
+  });
+  var rail=wrap.getBoundingClientRect().bottom-19;
+  if(!chipHit && puck.bottom<=rail && puck.left>=felt.left-0.5 && puck.right<=felt.right+0.5 && puck.top>=felt.top-0.5 && puck.bottom<=felt.bottom+0.5) return;
+  var wrapBox=wrap.getBoundingClientRect();
+  var dw=dealer.offsetWidth||22, dh=dealer.offsetHeight||22;
+  var seat=wrap.querySelectorAll('.seat')[Number(dealer.getAttribute('data-seat'))];
+  var plate=seat && seat.querySelector('.plate');
+  if(!plate) return;
+  var pr=plate.getBoundingClientRect();
+  var ax=(pr.left+pr.right)/2-wrapBox.left, ay=(pr.top+pr.bottom)/2-wrapBox.top;
+  var limit=Math.min(felt.width, felt.height)*0.55;
+  var cx=felt.left-wrapBox.left+felt.width/2, cy=felt.top-wrapBox.top+felt.height/2;
+  var best=null, bestScore=1e9, rad, ang, gx, gy;
+  for(rad=6; rad<=limit; rad+=1){
+    for(ang=0; ang<36; ang++){
+      gx=ax+Math.cos(ang*Math.PI/18)*rad;
+      gy=ay+Math.sin(ang*Math.PI/18)*rad;
+      var left=wrapBox.left+gx-dw/2, right=wrapBox.left+gx+dw/2, top=wrapBox.top+gy-dh/2, bottom=wrapBox.top+gy+dh/2;
+      if(left<felt.left-1 || right>felt.right+1 || top<felt.top-1 || bottom>felt.bottom+1) continue;
+      var nx=(gx-cx)/Math.max(1, felt.width/2), ny=(gy-cy)/Math.max(1, felt.height/2);
+      if(nx*nx+ny*ny>1) continue;
+      var hit=false;
+      Array.prototype.forEach.call(wrap.querySelectorAll('.seat .plate, .seat .tag, .seat .hole .card, #board, #potBox, :scope > .chip'), function(el){
+        var r=el.getBoundingClientRect();
+        if(r.width<1||r.height<1) return;
+        if(left<r.right+1 && r.left<right+1 && top<r.bottom+1 && r.top<bottom+1) hit=true;
+      });
+      if(hit) continue;
+      var score=Math.hypot(gx-ax, gy-ay);
+      if(score<bestScore){ bestScore=score; best={x:gx, y:gy}; }
+    }
+    if(best) break;
+  }
+  if(best){
+    dealer.style.left=Math.round(best.x)+'px';
+    dealer.style.top=Math.round(best.y)+'px';
+  }
 }
 function keepDealerNearButton(wrap){
   var dealer=wrap && wrap.querySelector(':scope > .dbtn');
@@ -1566,6 +1607,9 @@ function settleTable(wrap){
   clearDealerFromPlates(wrap);
   keepDealerNearButton(wrap);
   clearDealerFromPlates(wrap);
+  liftHeroOffRail(wrap);
+  unclipHeroPlate(wrap);
+  keepDealerOnFelt(wrap);
   fitHeroHand(wrap);
 }
 function heroCardNodes(wrap){
@@ -1736,6 +1780,9 @@ function clearFinalCollisions(wrap){
   clearDealerFromPlates(wrap);
   keepDealerNearButton(wrap);
   clearDealerFromPlates(wrap);
+  liftHeroOffRail(wrap);
+  unclipHeroPlate(wrap);
+  keepDealerOnFelt(wrap);
 }
 function reserveHeroBetGap(wrap){
   var hero=wrap && wrap.querySelector('.seat.hero');
@@ -1781,6 +1828,27 @@ function reserveHeroBetGap(wrap){
     }
     return;
   }
+}
+function liftHeroOffRail(wrap){
+  if(!wrap) return;
+  var hero=wrap.querySelector('.seat.hero');
+  if(!hero) return;
+  var plate=hero.querySelector('.plate')||hero;
+  var limit=wrap.getBoundingClientRect().bottom-22;
+  var r=plate.getBoundingClientRect();
+  if(r.height>1 && r.bottom>limit) hero.style.top=((parseFloat(hero.style.top)||0)-(r.bottom-limit))+'px';
+}
+function unclipHeroPlate(wrap){
+  if(!wrap || !wrap.classList.contains('showdown')) return;
+  var plate=wrap.querySelector('.seat.hero .plate');
+  if(!plate) return;
+  if(plate.scrollHeight>plate.clientHeight+1 || (plate.getBoundingClientRect().height||0)<36){
+    plate.style.height='auto';
+    plate.style.minHeight=Math.max(40, plate.scrollHeight)+'px';
+    plate.style.paddingTop='';
+    plate.style.paddingBottom='';
+  }
+  liftHeroOffRail(wrap);
 }
 function liftPlatesOffRail(wrap){
   if(!wrap) return;
@@ -3295,16 +3363,14 @@ function renderControls(){
     }
     prompt.textContent=bannerText(S.table)||S.lastSentence||'Hand complete.';
     box.classList.add('idle');
-    box.innerHTML=showdownSummaryHTML()+'<button type="button" class="abtn next" id="btnContinue">Continue</button>';
-    $('btnContinue').onclick=dismissHold;
+    bindAdvanceButton(S.status==='next');
     fitResultBoxes();
     return;
   }
   if(S.status==='next'){
     prompt.textContent=bannerText(S.table)||S.lastSentence||'Hand complete.';
     box.classList.add('idle');
-    box.innerHTML=showdownSummaryHTML()+'<button type="button" class="abtn next" id="btnNext">Next hand</button>';
-    $('btnNext').onclick=goNext;
+    bindAdvanceButton(true);
     fitResultBoxes();
     return;
   }
@@ -3383,11 +3449,11 @@ function renderRebuy(){
   if($('controls')) $('controls').innerHTML='';
   if($('prompt')) $('prompt').textContent='';
   $('rebuyScreen').innerHTML=
-    '<h1 class="neon">Felted</h1>'+
-    '<p class="mut">You can rebuy for '+money(S.buyin)+' and keep the session going, or cash out.</p>'+
     '<div class="row"><button type="button" class="hbtn primary" id="btnRebuy">Rebuy '+money(S.buyin)+'</button>'+
     '<button type="button" class="hbtn" id="btnCashOut">Cash out</button>'+
-    '<button type="button" class="hbtn" id="btnExportR">Export</button></div>';
+    '<button type="button" class="hbtn" id="btnExportR">Export</button></div>'+
+    '<h1 class="neon">Felted</h1>'+
+    '<p class="mut">You can rebuy for '+money(S.buyin)+' and keep the session going, or cash out.</p>';
   $('btnRebuy').onclick=function(){ try{ G.rebuy(S, rng); save(); render(); }catch(e){ flash(e.message); } };
   $('btnCashOut').onclick=function(){ G.cashOut(S); save(); render(); };
   $('btnExportR').onclick=openExport;
@@ -3413,16 +3479,22 @@ function renderEnd(){
   if($('prompt')) $('prompt').textContent='';
   var exp=G.buildExport(S);
   $('endScreen').innerHTML=
+    '<div class="row"><button type="button" class="hbtn primary" id="btnShare3">Export</button><button type="button" class="hbtn" id="btnCopy3">Copy</button><button type="button" class="hbtn" id="btnSelect3">Select JSON</button></div>'+
+    '<div class="row"><button type="button" class="hbtn" id="btnNew">New session</button><a class="hbtn" id="btnVegasHome" href="./">Back to Vegas setup</a></div>'+
     '<h1 class="neon">Session '+esc(S.session)+'</h1>'+
     '<p class="mut">'+esc(S.reason==='busted'?'Cashed out after a bust.':'Session complete.')+'</p>'+
-    summaryHTML()+
     '<p data-export-status class="ok"></p>'+
-    '<div class="row"><button type="button" class="hbtn primary" id="btnShare3">Export hand history</button><button type="button" class="hbtn" id="btnCopy3">Copy</button><button type="button" class="hbtn" id="btnNew">New session</button></div>'+
-    '<textarea class="export" readonly spellcheck="false" aria-label="Hand history JSON" style="max-width:720px;min-height:180px"></textarea>'+
-    '<p><a id="btnVegasHome" href="./">Back to Vegas setup</a></p>';
+    summaryHTML()+
+    '<textarea class="export" readonly spellcheck="false" aria-label="Hand history JSON"></textarea>';
   fillExport(JSON.stringify(exp, null, 2));
   $('btnShare3').onclick=shareOrDownload;
   $('btnCopy3').onclick=function(){ copyText(exportText()); };
+  $('btnSelect3').onclick=function(){
+    var ta=document.querySelector('#endScreen textarea.export');
+    if(!ta) return;
+    try{ ta.focus({preventScroll:true}); }catch(e){ ta.focus(); }
+    ta.select();
+  };
   $('btnNew').onclick=function(){
     if(!confirm('Start a new Vegas session? Export this one first if you still need it.')) return;
     goVegasHome();
@@ -3510,12 +3582,35 @@ function showStart(){
   if(hint) hint.textContent='Next Vegas session: '+G.pad3(nextNumber())+'. This counter stays on this device.';
   syncCustom();
 }
-function goNext(){
-  try{
-    if(S.awaitingContinue) G.releaseHold(S, rng);
-    G.nextHand(S, rng); save(); render();
+var advancing=false;
+function bindAdvanceButton(nextHand){
+  var box=$('controls');
+  var id=nextHand?'btnNext':'btnContinue';
+  var other=nextHand?'btnContinue':'btnNext';
+  if(!$(id) || $(other)){
+    box.innerHTML=showdownSummaryHTML()+'<button type="button" class="abtn next" id="'+id+'">'+(nextHand?'Next hand':'Continue')+'</button>';
   }
-  catch(e){ flash(e.message||String(e)); }
+  $(id).onclick=advanceFromResult;
+}
+function advanceFromResult(ev){
+  if(ev){ ev.preventDefault(); ev.stopPropagation(); }
+  if(!S || advancing) return;
+  advancing=true;
+  if(!motionOff()) finishAnims();
+  clearHoldTimers();
+  try{
+    if(S.awaitingContinue){
+      holdView=null;
+      G.releaseHold(S, rng);
+    }
+    if(S.status==='next') G.nextHand(S, rng);
+    save();
+    render();
+  }catch(e){ flash(e.message||String(e)); }
+  advancing=false;
+}
+function goNext(){
+  advanceFromResult();
 }
 function act(spec){
   try{ G.heroAct(S, rng, spec); save(); render(); }
@@ -3588,7 +3683,11 @@ function bind(){
   };
   if($('room')) $('room').onchange=syncCustom;
   var play=$('play');
-  if(play) play.addEventListener('pointerdown', function(){ if(!motionOff()) finishAnims(); }, true);
+  if(play) play.addEventListener('pointerdown', function(ev){
+    var target=ev.target;
+    if(target && target.closest && target.closest('button, a, input, textarea, select')) return;
+    if(!motionOff()) finishAnims();
+  }, true);
   showStart();
   window.addEventListener('scroll', lockPage, {passive:true});
   function onViewportMaybeRelock(){
